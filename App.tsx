@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, AppState, Platform, View } from "react-native";
-import { NavigationContainer } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
+import * as Notifications from "expo-notifications";
 import {
   TimerScreen,
   HistoryScreen,
@@ -14,8 +18,10 @@ import {
   OnboardingScreen,
   NotificationsScreen,
   DashboardScreen,
+  RecapScreen,
 } from "./src/screens";
 import type { RootStackParamList } from "./src/navigation/types";
+import { parseRecapDeepLink, RecapDeepLinkParams } from "./src/lib/api/recap";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   SafeAreaProvider,
@@ -44,6 +50,7 @@ import * as Sentry from "@sentry/react-native";
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
@@ -118,10 +125,26 @@ function MainTabs() {
   );
 }
 
-// 루트 스택: 탭(Main) 위에 알림 모음 페이지를 얹는다 (헤더 종 아이콘 → push 이동)
-function AppNavigator() {
+// 루트 스택: 탭(Main) 위에 알림/대시보드/리캡 페이지를 얹는다
+function AppNavigator({
+  pendingRecap,
+  onRecapConsumed,
+}: {
+  pendingRecap: RecapDeepLinkParams | null;
+  onRecapConsumed: () => void;
+}) {
+  const flushRecap = () => {
+    if (!pendingRecap || !navigationRef.isReady()) return;
+    navigationRef.navigate("리캡", pendingRecap);
+    onRecapConsumed();
+  };
+
+  useEffect(() => {
+    flushRecap();
+  }, [pendingRecap]);
+
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={flushRecap}>
       <Stack.Navigator>
         <Stack.Screen
           name="Main"
@@ -152,6 +175,18 @@ function AppNavigator() {
             headerBackButtonDisplayMode: "minimal",
           }}
         />
+        <Stack.Screen
+          name="리캡"
+          component={RecapScreen}
+          options={{
+            title: "몰입 리캡",
+            headerTintColor: colors.primary,
+            headerTitleStyle: { color: colors.ink, fontWeight: "700" },
+            headerStyle: { backgroundColor: colors.white },
+            headerShadowVisible: false,
+            headerBackButtonDisplayMode: "minimal",
+          }}
+        />
       </Stack.Navigator>
       <StatusBar style="auto" />
     </NavigationContainer>
@@ -162,9 +197,41 @@ function Root() {
   const { loading, signedIn } = useAuth();
   // 온보딩 노출 여부 (null = 저장값 로딩 중)
   const [onboardingSeen, setOnboardingSeen] = useState<boolean | null>(null);
+  // 푸시 알림 탭(콜드스타트 + 포그라운드/백그라운드)으로 들어온 리캡 딥링크
+  const [pendingRecap, setPendingRecap] = useState<RecapDeepLinkParams | null>(
+    null,
+  );
+  const handledNotifId = useRef<string | null>(null);
 
   useEffect(() => {
     getOnboardingSeen().then(setOnboardingSeen);
+  }, []);
+
+  useEffect(() => {
+    const handleResponse = (
+      response: Notifications.NotificationResponse | null,
+    ) => {
+      if (!response) return;
+      const id = response.notification.request.identifier;
+      if (handledNotifId.current === id) return;
+      const params = parseRecapDeepLink(
+        response.notification.request.content.data,
+      );
+      if (!params) return;
+      handledNotifId.current = id;
+      setPendingRecap(params);
+    };
+
+    // 콜드스타트: 종료 상태에서 리캡 푸시를 탭해 앱이 열린 경우
+    Notifications.getLastNotificationResponseAsync()
+      .then(handleResponse)
+      .catch(() => {});
+
+    // 백그라운드/포그라운드: 실행 중 리캡 푸시를 탭한 경우
+    const sub = Notifications.addNotificationResponseReceivedListener(
+      handleResponse,
+    );
+    return () => sub.remove();
   }, []);
 
   // 로그인 상태가 되면 이미 허용된 Expo 푸시 토큰만 백엔드에 등록한다.
@@ -192,7 +259,12 @@ function Root() {
     }
     return <LoginScreen />;
   }
-  return <AppNavigator />;
+  return (
+    <AppNavigator
+      pendingRecap={pendingRecap}
+      onRecapConsumed={() => setPendingRecap(null)}
+    />
+  );
 }
 
 // 에러 트래킹은 렌더 이전(모듈 스코프)에 초기화해야 앱 시작·첫 렌더 단계의

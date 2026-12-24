@@ -76,3 +76,7 @@ export function addNotificationReceivedListener(_l: unknown) {
 export function addNotificationResponseReceivedListener(_l: unknown) {
   return noopSubscription;
 }
+
+export async function getLastNotificationResponseAsync(): Promise<null> {
+  return null;
+}

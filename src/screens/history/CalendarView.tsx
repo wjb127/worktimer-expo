@@ -22,7 +22,12 @@ import {
 } from '../../lib/api/sessions';
 import { apiUpdateSessionMeta } from '../../lib/api/todos';
 import { WorkSession } from '../../types/session';
-import { getLocalToday, getMonthStart, getMonthEnd } from '../../lib/dateUtils';
+import {
+  getLocalToday,
+  getMonthStart,
+  getMonthEnd,
+  buildLocalDateTime,
+} from '../../lib/dateUtils';
 import { colors, getHeatColor, getHeatTextColor } from '../../theme/colors';
 import { usePremium } from '../../lib/premium';
 import PaywallModal from '../../components/PaywallModal';
@@ -71,6 +76,7 @@ export default function CalendarView() {
   const { isPremium, refresh: refreshPremium } = usePremium();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [pendingEdit, setPendingEdit] = useState<WorkSession | null>(null);
+  const [pendingAddHour, setPendingAddHour] = useState<number | null>(null);
   // 빈 구간 추가 모드 — 클릭한 시(hour). null이면 편집 모드(editingSession 사용)
   const [addingHour, setAddingHour] = useState<number | null>(null);
   const [editStartTime, setEditStartTime] = useState('');
@@ -174,11 +180,24 @@ export default function CalendarView() {
     setEditingSession(session);
   };
 
-  // 빈 구간(시간 행) 클릭 → 그 시각 기본값으로 추가 모달
+  // 빈 구간(시간 행) 클릭 → 프리미엄 게이트 확인 후 그 시각 기본값으로 추가 모달
   const openAddModal = (hour: number) => {
+    if (!isPremium) {
+      setPendingEdit(null);
+      setPendingAddHour(hour);
+      setPaywallOpen(true);
+      return;
+    }
+    doOpenAddModal(hour);
+  };
+
+  const doOpenAddModal = (hour: number) => {
     setEditingSession(null);
     setEditStartTime(`${String(hour).padStart(2, '0')}:00`);
-    setEditEndTime(`${String(Math.min(hour + 1, 23)).padStart(2, '0')}:00`);
+    // 23시 구간은 23:00~23:59로 기본 세팅(기존 Math.min(24,23)→23:00~23:00 에러 방지)
+    setEditEndTime(
+      hour >= 23 ? '23:59' : `${String(hour + 1).padStart(2, '0')}:00`,
+    );
     setEditDescription('');
     setAddingHour(hour);
   };
@@ -194,10 +213,8 @@ export default function CalendarView() {
       return;
     }
 
-    const newStart = new Date(selectedDate);
-    newStart.setHours(startH, startM, 0, 0);
-    const newEnd = new Date(selectedDate);
-    newEnd.setHours(endH, endM, 0, 0);
+    const newStart = buildLocalDateTime(selectedDate, startH, startM);
+    const newEnd = buildLocalDateTime(selectedDate, endH, endM);
 
     if (newEnd <= newStart) {
       Alert.alert('오류', '종료 시간은 시작 시간보다 늦어야 합니다');
@@ -578,6 +595,7 @@ export default function CalendarView() {
         onClose={() => {
           setPaywallOpen(false);
           setPendingEdit(null);
+          setPendingAddHour(null);
         }}
         onUnlocked={() => {
           setPaywallOpen(false);
@@ -585,6 +603,9 @@ export default function CalendarView() {
           if (pendingEdit) {
             doOpenEditModal(pendingEdit);
             setPendingEdit(null);
+          } else if (pendingAddHour !== null) {
+            doOpenAddModal(pendingAddHour);
+            setPendingAddHour(null);
           }
         }}
       />

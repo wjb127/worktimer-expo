@@ -5,7 +5,8 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
-  Dimensions,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,9 +46,11 @@ const formatShortDuration = (seconds: number): string => {
   return `${mins}m`;
 };
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-
 export default function StatsScreen() {
+  const { width: windowWidth } = useWindowDimensions();
+  // 웹(PWA)은 WebShell이 480px로 고정하므로 화면 전체 폭(예: 1512px) 대신 480 상한 사용
+  const effectiveWidth =
+    Platform.OS === 'web' ? Math.min(windowWidth, 480) : windowWidth;
   const [viewMode, setViewMode] = useState<ViewMode>('daily');
   const [chartData, setChartData] = useState<ChartData[]>([]);
   // 로딩 실패 상태. 예전엔 로더에 try/catch 자체가 없어서 실패가 처리되지 않은 채
@@ -317,9 +320,10 @@ export default function StatsScreen() {
   const getDateRangeText = () => rangeText;
 
   const barWidth = useMemo(() => {
-    const availableWidth = SCREEN_WIDTH - 80;
-    return Math.floor(availableWidth / chartData.length) - 8;
-  }, [chartData.length]);
+    if (chartData.length === 0) return 24;
+    const availableWidth = effectiveWidth - 80;
+    return Math.max(14, Math.floor(availableWidth / chartData.length) - 8);
+  }, [chartData.length, effectiveWidth]);
 
   return (
     <View style={styles.container}>

@@ -143,36 +143,40 @@ export default function SettingsScreen() {
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert('계정 삭제', '모든 기록이 영구 삭제됩니다. 계속할까요?', [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: async () => {
-          // 감사 #6: 서버 삭제가 실제 성공했을 때만 로그아웃 — 실패를 성공처럼 보이지 않게.
-          // 삭제 성공 후 로컬 정리 실패는 "삭제 실패"로 오표시하지 않는다(codex).
-          let deleted = false;
-          try {
-            const res = await apiFetch('/auth/account', { method: 'DELETE' });
-            deleted = res.ok;
-          } catch {
-            deleted = false;
-          }
-          if (!deleted) {
-            Alert.alert(
-              '삭제 실패',
-              '계정 삭제에 실패했어요. 네트워크 확인 후 다시 시도해주세요.',
-            );
-            return;
-          }
-          try {
-            await signOut();
-          } catch {
-            // 서버 삭제는 이미 완료 — 로컬 정리 실패는 조용히 넘어감(다음 실행 시 로그인 화면)
-          }
+    Alert.alert(
+      '계정 삭제',
+      '모든 기록이 영구 삭제됩니다.\n\n프리미엄 구독 중인 경우 계정을 삭제해도 App Store / Google Play 정기결제는 자동 해지되지 않아요. 아래 "구독 관리 · 해지"에서 먼저 해지해 주세요.',
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '삭제',
+          style: 'destructive',
+          onPress: async () => {
+            // 감사 #6: 서버 삭제가 실제 성공했을 때만 로그아웃 — 실패를 성공처럼 보이지 않게.
+            // 삭제 성공 후 로컬 정리 실패는 "삭제 실패"로 오표시하지 않는다(codex).
+            let deleted = false;
+            try {
+              const res = await apiFetch('/auth/account', { method: 'DELETE' });
+              deleted = res.ok;
+            } catch {
+              deleted = false;
+            }
+            if (!deleted) {
+              Alert.alert(
+                '삭제 실패',
+                '계정 삭제에 실패했어요. 네트워크 확인 후 다시 시도해주세요.',
+              );
+              return;
+            }
+            try {
+              await signOut();
+            } catch {
+              // 서버 삭제는 이미 완료 — 로컬 정리 실패는 조용히 넘어감(다음 실행 시 로그인 화면)
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   // ── 프로필 섹션 상태 ──
@@ -187,6 +191,9 @@ export default function SettingsScreen() {
   // AI 국외 전송 동의 — 서버가 SSOT. 여기서 끄면 전송이 즉시 차단된다.
   const [aiConsent, setAiConsent] = useState(false);
   const [aiConsentSaving, setAiConsentSaving] = useState(false);
+  // 주간/월간 리캡 푸시 수신 — 서버가 SSOT(기본 true). false가 부활하지 않게 ?? 사용.
+  const [recapPushEnabled, setRecapPushEnabled] = useState(true);
+  const [recapPushSaving, setRecapPushSaving] = useState(false);
 
   // 낙관적 토글 + 실패 시 원복 (togglePublic과 동일 패턴)
   const handleToggleAiConsent = async (next: boolean) => {
@@ -201,6 +208,23 @@ export default function SettingsScreen() {
       Alert.alert('오류', 'AI 데이터 설정 변경에 실패했어요.');
     } finally {
       setAiConsentSaving(false);
+    }
+  };
+
+  const handleToggleRecapPush = async (next: boolean) => {
+    const prev = recapPushEnabled;
+    setRecapPushEnabled(next);
+    setRecapPushSaving(true);
+    try {
+      const res = await apiUpdateSettings({ recapPushEnabled: next });
+      if (typeof res.recapPushEnabled === 'boolean') {
+        setRecapPushEnabled(res.recapPushEnabled);
+      }
+    } catch {
+      setRecapPushEnabled(prev);
+      Alert.alert('오류', '리캡 알림 설정 변경에 실패했어요.');
+    } finally {
+      setRecapPushSaving(false);
     }
   };
 
@@ -281,40 +305,40 @@ export default function SettingsScreen() {
     Alert.alert('복사됨', 'README용 마크다운을 복사했어요.');
   };
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      setProfileLoading(true);
-      setProfileError(false);
-      try {
-        // /me, /me/stats 를 병렬 로드 — 하나가 실패해도 다른 하나는 표시
-        const [meRes, statsRes] = await Promise.allSettled([
-          apiGetMe(),
-          apiGetStats(),
-        ]);
-        if (!alive) return;
-        if (meRes.status === 'fulfilled') {
-          setMe(meRes.value);
-          setGoalSeconds(meRes.value.settings.dailyGoalSeconds);
-          setAiConsent(meRes.value.settings.aiConsent);
+  const loadProfileAndStats = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setProfileLoading(true);
+    setProfileError(false);
+    try {
+      // /me, /me/stats 를 병렬 로드 — 하나가 실패해도 다른 하나는 표시
+      const [meRes, statsRes] = await Promise.allSettled([
+        apiGetMe(),
+        apiGetStats(),
+      ]);
+      if (meRes.status === 'fulfilled') {
+        setMe(meRes.value);
+        setGoalSeconds(meRes.value.settings.dailyGoalSeconds);
+        setAiConsent(meRes.value.settings.aiConsent);
+        // boolean false가 기본값으로 덮이지 않도록 typeof로 명시 판별
+        if (typeof meRes.value.settings.recapPushEnabled === 'boolean') {
+          setRecapPushEnabled(meRes.value.settings.recapPushEnabled);
         }
-        if (statsRes.status === 'fulfilled') {
-          setStats(statsRes.value);
-        }
-        // 둘 다 실패하면 에러 상태
-        if (meRes.status === 'rejected' && statsRes.status === 'rejected') {
-          setProfileError(true);
-        }
-      } catch {
-        if (alive) setProfileError(true);
-      } finally {
-        if (alive) setProfileLoading(false);
       }
-    })();
-    return () => {
-      alive = false;
-    };
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value);
+      }
+      if (meRes.status === 'rejected' && statsRes.status === 'rejected') {
+        setProfileError(true);
+      }
+    } catch {
+      setProfileError(true);
+    } finally {
+      setProfileLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadProfileAndStats(true);
+  }, [loadProfileAndStats]);
 
   // 일일 목표 변경 → PATCH /me/settings (낙관적 업데이트)
   const updateGoal = async (nextSeconds: number) => {
@@ -347,7 +371,8 @@ export default function SettingsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadSettings();
-    }, [])
+      void loadProfileAndStats(false);
+    }, [loadProfileAndStats])
   );
 
   const loadSettings = async () => {
@@ -529,6 +554,19 @@ export default function SettingsScreen() {
               </View>
             </View>
           )}
+          {!profileLoading && me && (me.provider === 'guest' || !me.email) && (
+            <View style={styles.guestNotice}>
+              <Ionicons
+                name="information-circle-outline"
+                size={16}
+                color={colors.primary}
+              />
+              <Text style={styles.guestNoticeText}>
+                게스트 계정으로 이용 중이에요. 로그아웃하거나 앱을 삭제하면
+                기록을 복구할 수 없어요.
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* 누적 요약 (게이미피케이션) */}
@@ -570,6 +608,24 @@ export default function SettingsScreen() {
             프로필 정보를 불러오지 못했어요.
           </Text>
         )}
+
+        {/* 주간/월간 몰입 리캡 진입 */}
+        <TouchableOpacity
+          style={styles.dashboardEntry}
+          onPress={() => navigation.navigate('리캡', { range: 'week', offset: 1 })}
+          activeOpacity={0.85}
+        >
+          <View style={styles.dashboardEntryLeft}>
+            <Ionicons name="sparkles-outline" size={20} color={colors.primary} />
+            <View>
+              <Text style={styles.dashboardEntryTitle}>주간·월간 몰입 리캡</Text>
+              <Text style={styles.dashboardEntrySub}>
+                지난 기간 요약과 변화 한눈에 보기
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.inkSub} />
+        </TouchableOpacity>
 
         {/* 상세 분석 대시보드 진입 (DoD/WoW/MoM/YoY) */}
         <TouchableOpacity
@@ -753,6 +809,22 @@ export default function SettingsScreen() {
           </View>
           <Ionicons name="notifications-outline" size={20} color={colors.primary} />
         </TouchableOpacity>
+
+        <View style={styles.settingItem}>
+          <View style={styles.settingInfo}>
+            <Text style={styles.settingLabel}>주간·월간 리캡 알림</Text>
+            <Text style={styles.settingDescription}>
+              매주 월요일·매월 1일 오전 9시에 몰입 요약을 받아요
+            </Text>
+          </View>
+          <Switch
+            value={recapPushEnabled}
+            disabled={recapPushSaving}
+            onValueChange={handleToggleRecapPush}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            thumbColor={colors.white}
+          />
+        </View>
       </View>
 
       {/* 업무 중 반복 알림 섹션 */}
@@ -1142,6 +1214,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.inkSub,
     marginTop: 4,
+  },
+  guestNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: colors.primaryFaint,
+  },
+  guestNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.ink,
   },
   profileSectionTitle: {
     fontSize: 15,

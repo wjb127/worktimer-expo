@@ -63,6 +63,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         activeSub = null;
         setSignedIn(!!t);
         setLoading(false);
+        // 콜드스타트 자동 로그인 복원 시에도 PostHog·RevenueCat 사용자 식별을 맞춰준다
+        // (최초 로그인 직후에만 identify하면 앱 재실행 시 익명 유저로 분리됨).
+        if (t) {
+          apiGetMe()
+            .then((me) => {
+              identifyUser(me.id);
+              void logInPurchases(me.id);
+            })
+            .catch(() => {});
+        }
       } catch (e) {
         if (disposed) return;
         captureException(e, {

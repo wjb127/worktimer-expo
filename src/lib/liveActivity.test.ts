@@ -1,7 +1,20 @@
 const mockStartActivity = jest.fn();
 const mockUpdateActivity = jest.fn();
 const mockStopActivity = jest.fn();
+const mockStorage = new Map<string, string>();
 let mockPlatformOS = 'ios';
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn((k: string) => Promise.resolve(mockStorage.get(k) ?? null)),
+  setItem: jest.fn((k: string, v: string) => {
+    mockStorage.set(k, v);
+    return Promise.resolve();
+  }),
+  removeItem: jest.fn((k: string) => {
+    mockStorage.delete(k);
+    return Promise.resolve();
+  }),
+}));
 
 jest.mock('expo-live-activity', () => ({
   startActivity: (...args: unknown[]) => mockStartActivity(...args),
@@ -30,6 +43,7 @@ describe('liveActivity 브랜드 이미지', () => {
   beforeEach(() => {
     jest.resetModules();
     jest.clearAllMocks();
+    mockStorage.clear();
     mockPlatformOS = 'ios';
     mockStartActivity.mockReturnValue('activity-1');
   });
@@ -40,13 +54,43 @@ describe('liveActivity 브랜드 이미지', () => {
     await startLiveActivity(new Date(2026, 6, 18, 9, 30), 3600);
 
     expect(mockStartActivity).toHaveBeenCalledWith(
-      expect.objectContaining(expectedBrandImages),
+      expect.objectContaining({
+        ...expectedBrandImages,
+        progressBar: { progress: 3600 / (8 * 3600) },
+      }),
       expect.objectContaining({
         imagePosition: 'left',
         imageAlign: 'center',
         imageSize: { width: 36, height: 36 },
         contentFit: 'contain',
       })
+    );
+  });
+
+  it('사용자 일일 목표(dailyGoalSeconds)를 진행률에 반영한다', async () => {
+    const { startLiveActivity } = load();
+
+    await startLiveActivity(new Date(2026, 6, 18, 9, 30), 7200, 4 * 3600);
+
+    expect(mockStartActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        progressBar: { progress: 0.5 },
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('앱 재실행 후에도 저장된 activityId를 복원해 중복 생성 없이 종료한다', async () => {
+    const first = load();
+    await first.startLiveActivity(new Date(2026, 6, 18, 9, 30), 0);
+
+    jest.resetModules();
+    const second = load();
+    await expect(second.isLiveActivityRunning()).resolves.toBe(true);
+    await expect(second.endLiveActivity()).resolves.toBe(true);
+    expect(mockStopActivity).toHaveBeenCalledWith(
+      'activity-1',
+      expect.objectContaining(expectedBrandImages),
     );
   });
 

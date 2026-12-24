@@ -7,3 +7,4 @@ export { default as SettingsScreen } from './SettingsScreen';
 export { default as OnboardingScreen } from './OnboardingScreen';
 export { default as NotificationsScreen } from './NotificationsScreen';
 export { default as DashboardScreen } from './DashboardScreen';
+export { default as RecapScreen } from './RecapScreen';

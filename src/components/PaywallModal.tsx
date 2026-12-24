@@ -4,6 +4,7 @@ import {
   Alert,
   Linking,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -68,6 +69,13 @@ export default function PaywallModal({
   const [trialEligible, setTrialEligible] = useState(false);
 
   const loadOffering = useCallback(() => {
+    if (Platform.OS === 'web') {
+      setMonthlyPkg(null);
+      setAnnualPkg(null);
+      setTrialEligible(false);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     getCurrentOffering()
       .then(async (o) => {
@@ -254,7 +262,13 @@ export default function PaywallModal({
             ))}
           </View>
 
-          {loading ? (
+          {Platform.OS === 'web' ? (
+            <Text style={styles.errorText}>
+              웹(PWA)에서는 인앱 결제를 지원하지 않아요.{'\n'}
+              iOS App Store 또는 Google Play 필타임 앱에서 구독하면{'\n'}
+              웹에서도 자동으로 프리미엄이 적용돼요.
+            </Text>
+          ) : loading ? (
             <ActivityIndicator
               color={colors.primary}
               style={styles.loading}
@@ -269,7 +283,15 @@ export default function PaywallModal({
           )}
           </ScrollView>
 
-          {loading ? null : hasPlans ? (
+          {Platform.OS === 'web' ? (
+            <TouchableOpacity
+              style={styles.cta}
+              onPress={onUnlocked}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.ctaText}>구독 상태 새로고침</Text>
+            </TouchableOpacity>
+          ) : loading ? null : hasPlans ? (
             <>
               <TouchableOpacity
                 style={styles.cta}

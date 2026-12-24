@@ -10,6 +10,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiListSessions } from '../../lib/api/sessions';
+import { parseLocalDate } from '../../lib/dateUtils';
 import { colors, getHeatColor } from '../../theme/colors';
 import LoadErrorView from '../../components/LoadErrorView';
 
@@ -35,19 +36,19 @@ const formatDuration = (seconds: number): string => {
 
 // 그 날짜가 속한 주의 (일요일 시작) 시작일 문자열
 const weekStartOf = (dateStr: string): string => {
-  const d = new Date(dateStr);
+  const d = parseLocalDate(dateStr);
   d.setDate(d.getDate() - d.getDay());
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 const labelFor = (period: Period, key: string): string => {
   if (period === 'day') {
-    const d = new Date(key);
+    const d = parseLocalDate(key);
     return `${d.getMonth() + 1}월 ${d.getDate()}일 (${['일', '월', '화', '수', '목', '금', '토'][d.getDay()]})`;
   }
   if (period === 'week') {
-    const start = new Date(key);
-    const end = new Date(key);
+    const start = parseLocalDate(key);
+    const end = parseLocalDate(key);
     end.setDate(end.getDate() + 6);
     return `${start.getMonth() + 1}/${start.getDate()} ~ ${end.getMonth() + 1}/${end.getDate()}`;
   }

@@ -5,6 +5,7 @@ import {
   View,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
   AppState,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -34,7 +35,7 @@ import { colors } from '../theme/colors';
 import SessionEndModal from '../components/SessionEndModal';
 import MilestoneModal from '../components/MilestoneModal';
 import ShareCardModal, { ShareRequest } from '../components/ShareCardModal';
-import { apiGetStats } from '../lib/api/profile';
+import { apiGetMe, apiGetStats } from '../lib/api/profile';
 import {
   checkNewMilestones,
   Achievement,
@@ -43,7 +44,7 @@ import {
 import { track } from '../lib/analytics';
 import { captureException } from '../lib/errorTracking';
 import { maybeRequestReview } from '../lib/reviewPrompt';
-import { elapsedSecondsSince } from '../lib/timerElapsed';
+import { elapsedSecondsSince, elapsedSecondsToday } from '../lib/timerElapsed';
 
 const formatTime = (seconds: number): string => {
   const hrs = Math.floor(seconds / 3600);
@@ -68,6 +69,7 @@ export default function TimerScreen() {
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [todayTotal, setTodayTotal] = useState(0);
+  const [dailyGoalSeconds, setDailyGoalSeconds] = useState<number | undefined>(undefined);
   const [currentSession, setCurrentSession] = useState<WorkSession | null>(null);
   const [loading, setLoading] = useState(true);
   // 세션 종료 후 업무 기록 모달 — 종료된 세션 id + 그 세션의 경과시간 라벨
@@ -104,22 +106,31 @@ export default function TimerScreen() {
   }, [currentSession]);
 
   // 백그라운드 작업 (알림, Live Activity) - fire and forget
-  const runBackgroundTasks = (ongoing: WorkSession | null, total: number, elapsed: number) => {
+  const runBackgroundTasks = (
+    ongoing: WorkSession | null,
+    total: number,
+    elapsed: number,
+    goalSeconds: number | undefined,
+    scheduleNotifications: boolean,
+  ) => {
     if (ongoing) {
-      // 알림 스케줄 (await 없이 실행, 실패는 타이머 흐름과 분리)
-      void requestNotificationPermissions()
-        .then((granted) => {
-          if (!granted) return;
-          void scheduleHourlyWorkNotifications(elapsed);
-          void registerForPushNotifications();
-        })
-        .catch(() => {});
+      if (scheduleNotifications) {
+        // 알림 스케줄 (await 없이 실행, 실패는 타이머 흐름과 분리)
+        void requestNotificationPermissions()
+          .then((granted) => {
+            if (!granted) return;
+            void scheduleHourlyWorkNotifications(elapsed);
+            void registerForPushNotifications();
+          })
+          .catch(() => {});
+      }
       // Live Activity 업데이트
+      const todayPart = elapsedSecondsToday(ongoing.start_time);
       isLiveActivityRunning().then((running) => {
         if (!running) {
-          startLiveActivity(new Date(ongoing.start_time), total);
+          void startLiveActivity(new Date(ongoing.start_time), total, goalSeconds);
         }
-        updateLiveActivity(elapsed, total);
+        void updateLiveActivity(todayPart, total, goalSeconds);
       });
     } else {
       // 알림 취소 및 Live Activity 종료
@@ -135,10 +146,15 @@ export default function TimerScreen() {
     }
 
     try {
-      const [total, ongoing] = await Promise.all([
+      const [total, ongoing, me] = await Promise.all([
         getTodayTotal(),
         getOngoingSession(),
+        apiGetMe().catch(() => null),
       ]);
+      const goal = me?.settings?.dailyGoalSeconds || dailyGoalSeconds;
+      if (me?.settings?.dailyGoalSeconds) {
+        setDailyGoalSeconds(me.settings.dailyGoalSeconds);
+      }
 
       // 이전 날짜의 고아 세션 정리 (현재 진행 중인 세션은 제외)
       cleanupOrphanedSessions(ongoing?.id);
@@ -164,8 +180,8 @@ export default function TimerScreen() {
         setLoading(false);
       }
 
-      // 백그라운드 작업 실행 (await 없이)
-      runBackgroundTasks(ongoing, total, elapsed);
+      // 백그라운드 작업 실행 (await 없이). 탭 재방문마다 알림 재예약을 반복하지 않는다.
+      runBackgroundTasks(ongoing, total, elapsed, goal, !isRefresh);
     } catch (error) {
       console.error('loadData error:', error);
       captureException(error, { where: 'loadData' });
@@ -223,9 +239,13 @@ export default function TimerScreen() {
   // Live Activity 업데이트 (10초마다)
   useEffect(() => {
     if (isRunning && elapsedSeconds % 10 === 0) {
-      updateLiveActivity(elapsedSeconds, todayTotal);
+      const ongoing = currentSessionRef.current;
+      const todayPart = ongoing
+        ? elapsedSecondsToday(ongoing.start_time)
+        : elapsedSeconds;
+      void updateLiveActivity(todayPart, todayTotal, dailyGoalSeconds);
     }
-  }, [isRunning, elapsedSeconds, todayTotal]);
+  }, [isRunning, elapsedSeconds, todayTotal, dailyGoalSeconds]);
 
   const handleStartStop = async () => {
     if (startStopBusy.current) return;
@@ -241,47 +261,61 @@ export default function TimerScreen() {
     if (isRunning && currentSession) {
       // 종료 (타임스탬프 기반 duration 계산)
       const endedId = currentSession.id;
-      const sessionLabel = formatTime(elapsedSeconds);
       const result = await endSession(currentSession.id, currentSession.start_time);
-      if (result) {
-        // 세션 종료 계측 — 서버가 타임스탬프로 계산한 duration 우선(백그라운드
-        // throttle로 과소집계되는 클라 elapsedSeconds 대신). 없으면 클라값 폴백.
-        track('session_end', { duration_seconds: result.duration || elapsedSeconds });
-        setIsRunning(false);
-        setElapsedSeconds(0);
-        setCurrentSession(null);
-        // 오늘 총계 다시 로드 (자정 넘김 세션의 정확한 처리)
-        const total = await getTodayTotal();
-        setTodayTotal(total);
-        // 홈화면 위젯 갱신 (fire-and-forget, 실패 무해)
-        publishWidgetData();
-        // 시간별 알림 취소
-        await cancelHourlyWorkNotifications();
-        // Live Activity 종료
-        await endLiveActivity();
-        // 업무 기록 모달 표시 (무슨 업무 했는지 + 할일 연결)
-        setEndedLabel(sessionLabel);
-        setEndedSessionId(endedId);
+      if (!result) {
+        Alert.alert(
+          '종료 실패',
+          '네트워크 상태를 확인하고 다시 시도해 주세요.',
+        );
+        return;
       }
+      // 서버가 타임스탬프로 계산한 duration 우선(백그라운드 throttle로 과소집계되는 클라 elapsedSeconds 대신)
+      const actualDuration = result.duration || elapsedSeconds;
+      const sessionLabel = formatTime(actualDuration);
+      track('session_end', { duration_seconds: actualDuration });
+      setIsRunning(false);
+      setElapsedSeconds(0);
+      setCurrentSession(null);
+      // 오늘 총계 다시 로드 (자정 넘김 세션의 정확한 처리)
+      const total = await getTodayTotal();
+      setTodayTotal(total);
+      // 홈화면 위젯 갱신 (fire-and-forget, 실패 무해)
+      publishWidgetData();
+      // 시간별 알림 취소
+      await cancelHourlyWorkNotifications();
+      // Live Activity 종료
+      await endLiveActivity();
+      // 업무 기록 모달 표시 (무슨 업무 했는지 + 할일 연결)
+      setEndedLabel(sessionLabel);
+      setEndedSessionId(endedId);
     } else {
       // 시작
       const session = await startSession();
-      if (session) {
-        track('session_start');
-        setCurrentSession(session);
-        setIsRunning(true);
-        setElapsedSeconds(0);
-        // 알림 권한 요청 및 시간별 알림 스케줄
-        const notificationGranted = await requestNotificationPermissions();
-        if (notificationGranted) {
-          void scheduleHourlyWorkNotifications().catch(() => {});
-          void registerForPushNotifications();
-        }
-        // Live Activity 시작
-        await startLiveActivity(new Date(session.start_time), todayTotal);
-        // 홈화면 위젯 갱신 (fire-and-forget, 실패 무해)
-        publishWidgetData();
+      if (!session) {
+        Alert.alert(
+          '시작 실패',
+          '네트워크 상태를 확인하고 다시 시도해 주세요.',
+        );
+        return;
       }
+      track('session_start');
+      setCurrentSession(session);
+      setIsRunning(true);
+      setElapsedSeconds(0);
+      // 알림 권한 요청 및 시간별 알림 스케줄
+      const notificationGranted = await requestNotificationPermissions();
+      if (notificationGranted) {
+        void scheduleHourlyWorkNotifications().catch(() => {});
+        void registerForPushNotifications();
+      }
+      // Live Activity 시작
+      await startLiveActivity(
+        new Date(session.start_time),
+        todayTotal,
+        dailyGoalSeconds,
+      );
+      // 홈화면 위젯 갱신 (fire-and-forget, 실패 무해)
+      publishWidgetData();
     }
   };
 
@@ -355,7 +389,12 @@ export default function TimerScreen() {
       <View style={styles.totalSection}>
         <Text style={styles.totalLabel}>오늘 총 업무 시간</Text>
         <Text style={styles.totalTime}>
-          {formatTime(todayTotal + (isRunning ? elapsedSeconds : 0))}
+          {formatTime(
+            todayTotal +
+              (isRunning && currentSession
+                ? elapsedSecondsToday(currentSession.start_time)
+                : 0),
+          )}
         </Text>
       </View>
       </View>

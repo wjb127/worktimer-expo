@@ -11,7 +11,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiListSessions } from '../../lib/api/sessions';
-import { formatDateString } from '../../lib/dateUtils';
+import { formatDateString, parseLocalDate } from '../../lib/dateUtils';
 import { colors, getHeatColor } from '../../theme/colors';
 import LoadErrorView from '../../components/LoadErrorView';
 
@@ -153,7 +153,7 @@ export default function HeatmapView() {
 
     weeks.forEach((week, index) => {
       if (week.length > 0) {
-        const date = new Date(week[0].date);
+        const date = parseLocalDate(week[0].date);
         const month = date.getMonth();
         if (month !== lastMonth && date.getFullYear() === selectedYear) {
           labels[index] = MONTHS[month];

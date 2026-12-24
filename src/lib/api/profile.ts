@@ -15,6 +15,8 @@ export interface MeResponse {
     theme: string;
     // AI 국외 전송(Anthropic) 동의 여부 — 서버가 SSOT. 앱은 게이트 판단에만 쓴다.
     aiConsent: boolean;
+    // 주간/월간 리캡 푸시 수신 여부 (서버 기본 true). 미포함 구응답만 true로 간주.
+    recapPushEnabled?: boolean;
   };
 }
 
@@ -33,6 +35,7 @@ export interface UpdateSettingsBody {
   dailyGoalSeconds?: number;
   theme?: string;
   aiConsent?: boolean;
+  recapPushEnabled?: boolean;
 }
 
 // PATCH /me/settings 응답
@@ -40,6 +43,7 @@ export interface SettingsResponse {
   dailyGoalSeconds: number;
   theme: string;
   aiConsent: boolean;
+  recapPushEnabled?: boolean;
 }
 
 // POST /me/push-token 요청 본문 — Expo 푸시 토큰 등록(주간 리캡 등 원격 발송용)

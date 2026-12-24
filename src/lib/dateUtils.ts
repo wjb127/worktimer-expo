@@ -34,3 +34,28 @@ export const getMonthStart = (year: number, month: number): string => {
 export const getMonthEnd = (year: number, month: number): string => {
   return formatDateString(new Date(year, month + 1, 0));
 };
+
+/**
+ * YYYY-MM-DD 문자열을 로컬 타임존 00:00:00 Date로 파싱.
+ * new Date("2026-12-24")는 UTC 자정으로 파싱되어 서반구(UTC-)에서 전날로 밀리는 버그를 방지.
+ */
+export const parseLocalDate = (dateStr: string): Date => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return new Date(NaN);
+  }
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+};
+
+/**
+ * YYYY-MM-DD + 시/분을 로컬 타임존 Date로 조합.
+ */
+export const buildLocalDateTime = (
+  dateStr: string,
+  hour: number,
+  minute: number,
+): Date => {
+  const base = parseLocalDate(dateStr);
+  base.setHours(hour, minute, 0, 0);
+  return base;
+};
