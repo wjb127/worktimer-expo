@@ -19,6 +19,7 @@ data class AlarmConfig(
   val rootId: String, // 재알람·다시 알림이면 처음 알람 id
   val kind: String, // main | followup | snooze
   var triggerAt: Long, // 다음에 울릴 시각(ms)
+  val fixed: Boolean = false, // 시험 알람처럼 절대 시각 고정(시간대가 바뀌어도 다시 계산하지 않는다)
 ) {
   val hasMission get() = mission != "none"
 
@@ -26,7 +27,7 @@ data class AlarmConfig(
     put("id", id); put("hour", hour); put("minute", minute)
     put("weekdays", JSONArray(weekdays)); put("label", label); put("mission", mission)
     put("level", level); put("snoozeMinutes", snoozeMinutes); put("rootId", rootId)
-    put("kind", kind); put("triggerAt", triggerAt)
+    put("kind", kind); put("triggerAt", triggerAt); put("fixed", fixed)
   }
 
   companion object {
@@ -44,6 +45,7 @@ data class AlarmConfig(
         rootId = o.optString("rootId", o.getString("id")),
         kind = o.optString("kind", "main"),
         triggerAt = o.optLong("triggerAt"),
+        fixed = o.optBoolean("fixed", false),
       )
     }
   }
@@ -66,7 +68,8 @@ data class PendingMission(
 object AlarmStore {
   private const val PREFS = "filltime.alarm"
   private const val CFG = "cfg:"
-  private const val PENDING = "pendingMission"
+  private const val PENDING = "pendingMission" // 예전 단일 슬롯(읽기만, 옮긴 뒤 지운다)
+  private const val PENDINGS = "pendingMissions" // 알람 사슬(rootId)마다 하나
 
   private fun prefs(ctx: Context): SharedPreferences =
     ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -90,26 +93,56 @@ object AlarmStore {
       .mapNotNull { (it.value as? String)?.let { s -> try { AlarmConfig.fromJson(JSONObject(s)) } catch (_: Exception) { null } } }
 
 
-  fun pending(ctx: Context): PendingMission? {
-    val raw = prefs(ctx).getString(PENDING, null) ?: return null
-    return try {
-      val o = JSONObject(raw)
-      PendingMission(
-        o.getString("rootId"), o.getString("followUpId"), o.getString("mission"),
-        o.optInt("level", 1), o.optString("label"), o.optDouble("createdAt"),
-      )
-    } catch (_: Exception) { null }
+  private fun parsePending(o: JSONObject) = PendingMission(
+    o.getString("rootId"), o.getString("followUpId"), o.getString("mission"),
+    o.optInt("level", 1), o.optString("label"), o.optDouble("createdAt"),
+  )
+
+  private fun pendingJson(p: PendingMission) = JSONObject().apply {
+    put("rootId", p.rootId); put("followUpId", p.followUpId); put("mission", p.mission)
+    put("level", p.level); put("label", p.label); put("createdAt", p.createdAt)
   }
 
-  fun setPending(ctx: Context, p: PendingMission?) {
-    val e = prefs(ctx).edit()
-    if (p == null) e.remove(PENDING) else e.putString(
-      PENDING,
-      JSONObject().apply {
-        put("rootId", p.rootId); put("followUpId", p.followUpId); put("mission", p.mission)
-        put("level", p.level); put("label", p.label); put("createdAt", p.createdAt)
-      }.toString(),
-    )
-    e.commit()
+  // 미션을 안 끝낸 알람 사슬 전부
+  fun pendingAll(ctx: Context): List<PendingMission> {
+    val p = prefs(ctx)
+    val out = mutableListOf<PendingMission>()
+    p.getString(PENDINGS, null)?.let { raw ->
+      try {
+        val arr = JSONArray(raw)
+        for (i in 0 until arr.length()) out.add(parsePending(arr.getJSONObject(i)))
+      } catch (_: Exception) {}
+    }
+    // 예전 버전이 남긴 단일 슬롯을 옮긴다
+    p.getString(PENDING, null)?.let { raw ->
+      try {
+        val old = parsePending(JSONObject(raw))
+        if (out.none { it.rootId.equals(old.rootId, true) }) out.add(old)
+      } catch (_: Exception) {}
+      writeAll(ctx, out)
+      p.edit().remove(PENDING).commit()
+    }
+    return out
+  }
+
+  private fun writeAll(ctx: Context, list: List<PendingMission>) {
+    val arr = JSONArray()
+    list.forEach { arr.put(pendingJson(it)) }
+    prefs(ctx).edit().putString(PENDINGS, arr.toString()).commit()
+  }
+
+  // 앱이 띄울 미션 — 가장 최근 것
+  fun pending(ctx: Context): PendingMission? = pendingAll(ctx).maxByOrNull { it.createdAt }
+
+  fun pendingFor(ctx: Context, rootId: String): PendingMission? =
+    pendingAll(ctx).firstOrNull { it.rootId.equals(rootId, true) }
+
+  // 같은 사슬이면 바꾸고, 아니면 더한다
+  fun setPending(ctx: Context, p: PendingMission) {
+    writeAll(ctx, pendingAll(ctx).filterNot { it.rootId.equals(p.rootId, true) } + p)
+  }
+
+  fun clearPending(ctx: Context, rootId: String) {
+    writeAll(ctx, pendingAll(ctx).filterNot { it.rootId.equals(rootId, true) })
   }
 }

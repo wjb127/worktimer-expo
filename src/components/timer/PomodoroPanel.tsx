@@ -24,12 +24,13 @@ import {
   startPhase,
 } from '../../lib/pomodoro';
 import { endSession, startSession } from '../../lib/session';
-import { apiEditTimes } from '../../lib/api/sessions';
+import { apiEditTimes, apiGetOngoingStrict } from '../../lib/api/sessions';
 import { requestNotificationPermissions } from '../../lib/notifications';
 import { track } from '../../lib/analytics';
 
 const BREAK_COLOR = '#22C55E';
 // 단계가 끝난 뒤 이만큼 넘게 지나서 처리되면(앱이 백그라운드였음) 세션 끝 시각을 계획 시각으로 고친다
+const RETRY_MS = 15_000;
 const LATE_MS = 5_000;
 
 async function notifyAt(at: number, title: string, body: string): Promise<string | null> {
@@ -62,6 +63,8 @@ export default function PomodoroPanel({
   const [st, setSt] = useState<PomodoroState | null>(null);
   const [now, setNow] = useState(Date.now());
   const busy = useRef(false);
+  // 집중 종료 실패 뒤 재시도 간격(매초 서버를 두드리지 않게)
+  const lastFailAt = useRef(0);
   const stRef = useRef<PomodoroState | null>(null);
 
   const apply = useCallback(
@@ -94,8 +97,17 @@ export default function PomodoroPanel({
     busy.current = true;
     try {
       if (cur.sessionId) {
+        if (t - lastFailAt.current < RETRY_MS) return;
         const ended = await endSession(cur.sessionId);
-        if (ended && t - cur.endsAt > LATE_MS) {
+        if (!ended) {
+          // 이미 다른 곳(위젯 등)에서 끝났으면 그대로 휴식으로 넘어간다
+          const ongoing = await apiGetOngoingStrict().catch(() => undefined);
+          if (ongoing === undefined || ongoing?.id === cur.sessionId) {
+            // 종료 실패(네트워크 등) — 집중 상태를 유지하고 잠시 뒤 다시 시도
+            lastFailAt.current = Date.now();
+            return;
+          }
+        } else if (t - cur.endsAt > LATE_MS) {
           await apiEditTimes(cur.sessionId, ended.start_time, new Date(cur.endsAt).toISOString()).catch(() => {});
         }
         onSessionChanged();

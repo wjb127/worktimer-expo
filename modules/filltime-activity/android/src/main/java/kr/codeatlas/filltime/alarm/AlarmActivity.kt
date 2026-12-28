@@ -36,9 +36,14 @@ class AlarmActivity : Activity() {
   }
 
   private lateinit var cfg: AlarmConfig
+  // 미션 시작 후 잠금 해제 창이 떠 있는 동안 — 서비스가 보내는 닫기 신호로 끝내면 잠금 해제가 취소된다
+  private var dismissing = false
   private val closer = object : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { finish() }
+    override fun onReceive(c: Context, i: Intent) { if (!dismissing) finish() }
   }
+
+  private fun parseCfg(i: Intent): AlarmConfig? =
+    i.getStringExtra(AlarmService.EXTRA_CFG)?.let { try { AlarmConfig.fromJson(JSONObject(it)) } catch (_: Exception) { null } }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -50,8 +55,7 @@ class AlarmActivity : Activity() {
     }
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-    val raw = intent.getStringExtra(AlarmService.EXTRA_CFG)
-    val parsed = raw?.let { try { AlarmConfig.fromJson(JSONObject(it)) } catch (_: Exception) { null } }
+    val parsed = parseCfg(intent)
     if (parsed == null) { finish(); return }
     cfg = parsed
 
@@ -64,6 +68,12 @@ class AlarmActivity : Activity() {
   override fun onNewIntent(i: Intent) {
     super.onNewIntent(i)
     setIntent(i)
+    // 화면이 떠 있는 동안 다른 알람이 울리면 그 알람으로 화면을 바꾼다
+    parseCfg(i)?.let {
+      cfg = it
+      dismissing = false
+      setContentView(buildView())
+    }
     if (i.action == AlarmService.ACTION_MISSION) startMission()
   }
 
@@ -131,6 +141,7 @@ class AlarmActivity : Activity() {
 
   // 미션 시작 — 소리를 멈추고 3분 재알람을 건 뒤, 잠금을 풀고 앱의 미션 화면으로
   private fun startMission() {
+    dismissing = true
     startService(Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_MISSION))
     // 서비스가 아직 떠 있지 않으면(알림에서 바로 온 경우 등) 여기서 직접 재알람을 건다
     if (AlarmService.ringing == null) {

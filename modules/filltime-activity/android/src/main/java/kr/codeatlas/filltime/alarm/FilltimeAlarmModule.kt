@@ -73,6 +73,7 @@ class FilltimeAlarmModule : Module() {
         weekdays = if (o.fireInSeconds != null) emptyList() else o.weekdays,
         label = o.label, mission = o.mission, level = o.level.coerceIn(1, 3),
         snoozeMinutes = o.snoozeMinutes, rootId = id, kind = "main", triggerAt = trigger,
+        fixed = o.fireInSeconds != null,
       )
       AlarmScheduler.arm(ctx, cfg)
       id
@@ -96,9 +97,10 @@ class FilltimeAlarmModule : Module() {
     Function("completeMission") {
       val p = AlarmStore.pending(ctx) ?: return@Function false
       AlarmScheduler.disarm(ctx, p.followUpId)
-      AlarmStore.setPending(ctx, null)
-      // 재알람이 지금 울리고 있으면 멈춘다
-      if (AlarmService.ringing != null) {
+      AlarmStore.clearPending(ctx, p.rootId)
+      // 이 사슬의 알람이 지금 울리고 있을 때만 멈춘다(다른 알람·타이머는 건드리지 않는다)
+      val r = AlarmService.ringing
+      if (r != null && (r.rootId.equals(p.rootId, true) || r.id.equals(p.followUpId, true))) {
         ctx.startService(Intent(ctx, AlarmService::class.java).setAction(AlarmService.ACTION_SNOOZE_NONE))
       }
       true

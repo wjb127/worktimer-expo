@@ -153,8 +153,9 @@ enum FTAlarmEngine {
   // 미션이 걸린 알람을 끄거나 미션을 시작했을 때 — 재알람 예약 + 미션 대기 기록
   static func armFollowUp(fromAlarmId alarmId: String, delaySeconds: Double) async {
     guard let cfg = FTAlarmStore.config(alarmId), cfg.mission != "none" else { return }
-    // 이전 재알람이 남아 있으면 치운다(같은 사슬에 재알람은 하나만)
-    if let p = FTAlarmStore.pending, p.followUpId != alarmId, let old = UUID(uuidString: p.followUpId) {
+    // 같은 사슬의 이전 재알람만 치운다(다른 알람의 재알람은 그대로 울려야 한다)
+    if let p = FTAlarmStore.pending, p.rootId.caseInsensitiveCompare(cfg.rootId) == .orderedSame,
+       p.followUpId != alarmId, let old = UUID(uuidString: p.followUpId) {
       try? AlarmManager.shared.cancel(id: old)
       FTAlarmStore.remove(p.followUpId)
     }
@@ -285,6 +286,12 @@ public class FilltimeAlarmModule: Module {
       if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
         try? AlarmManager.shared.cancel(id: uuid)
         FTAlarmStore.remove(id)
+        // 지운 알람의 미션 재알람도 끈다
+        if let p = FTAlarmStore.pending, p.rootId.caseInsensitiveCompare(id) == .orderedSame {
+          if let fu = UUID(uuidString: p.followUpId) { try? AlarmManager.shared.cancel(id: fu) }
+          FTAlarmStore.remove(p.followUpId)
+          FTAlarmStore.pending = nil
+        }
       }
       #endif
     }

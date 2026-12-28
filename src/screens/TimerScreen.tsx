@@ -143,7 +143,15 @@ export default function TimerScreen() {
   const anyRunning = isRunning || pomoRunning || countdownRunning;
   const switchMode = (next: TimerMode) => {
     if (next === mode) return;
-    if (anyRunning) {
+    // 돌고 있는 타이머의 '주인' 모드로 가는 건 언제나 허용 — 업무 세션이 다른 모드 화면에 갇히지 않게
+    const owner: TimerMode | null = pomoRunning
+      ? 'pomodoro'
+      : countdownRunning
+        ? 'countdown'
+        : isRunning
+          ? 'work'
+          : null;
+    if (anyRunning && next !== owner) {
       Alert.alert('진행 중인 타이머가 있어요', '지금 타이머를 끝낸 뒤 다른 모드로 바꿀 수 있어요.');
       return;
     }

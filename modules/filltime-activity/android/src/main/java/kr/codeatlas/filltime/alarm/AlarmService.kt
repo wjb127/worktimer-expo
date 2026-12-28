@@ -73,8 +73,14 @@ class AlarmService : Service() {
   }
 
   private fun ring(cfg: AlarmConfig) {
-    // 이미 울리는 중이면 앞의 것을 멈추고 새 것으로 바꾼다
-    if (ringing != null) stopSound()
+    // 이미 울리는 중이면 앞의 것을 멈추고 새 것으로 바꾼다.
+    // 앞의 것이 미션 알람(다른 사슬)이면 그냥 놓치지 않게 1분 뒤 재알람을 건다.
+    ringing?.let { old ->
+      stopSound()
+      if (old.hasMission && !old.rootId.equals(cfg.rootId, true)) {
+        AlarmScheduler.armFollowUp(this, old, AlarmScheduler.STOP_FOLLOW_UP_SEC)
+      }
+    }
     ringing = cfg
     val n = buildNotification(cfg)
     val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0

@@ -67,9 +67,14 @@ object AlarmScheduler {
     AlarmStore.remove(ctx, id)
   }
 
+  // 알람 삭제·끄기 — 다시 알림·미션 재알람까지 같이 끈다(지운 알람이 계속 울리지 않게)
   fun cancelChain(ctx: Context, id: String) {
     disarm(ctx, id)
     disarm(ctx, snoozeId(id))
+    AlarmStore.pendingFor(ctx, id)?.let {
+      disarm(ctx, it.followUpId)
+      AlarmStore.clearPending(ctx, it.rootId)
+    }
   }
 
   fun snoozeId(id: String) = "${id.uppercase()}-SNOOZE"
@@ -99,8 +104,8 @@ object AlarmScheduler {
   // cfg 는 지금 울린 알람의 설정을 그대로 받는다(한 번 알람·재알람은 울리는 순간 저장소에서 빠지므로 id 로 다시 찾으면 안 된다).
   fun armFollowUp(ctx: Context, cfg: AlarmConfig, delaySec: Long) {
     if (!cfg.hasMission) return
-    // 같은 사슬에 재알람은 하나만 — 이전 재알람이 남아 있으면 치운다
-    AlarmStore.pending(ctx)?.let { if (!it.followUpId.equals(cfg.id, true)) disarm(ctx, it.followUpId) }
+    // 같은 사슬에 재알람은 하나만 — 이 사슬의 이전 재알람만 치운다(다른 알람의 재알람은 그대로)
+    AlarmStore.pendingFor(ctx, cfg.rootId)?.let { if (!it.followUpId.equals(cfg.id, true)) disarm(ctx, it.followUpId) }
     val fu = UUID.randomUUID().toString().uppercase()
     arm(
       ctx,
@@ -123,6 +128,9 @@ object AlarmScheduler {
       when {
         c.kind == "main" && c.weekdays.isNotEmpty() ->
           arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, c.weekdays, now)))
+        // 한 번 알람 — 아직 안 울렸으면 현지 시각 기준으로 다시 계산(시간대가 바뀌어도 07:00 은 07:00)
+        c.kind == "main" && !c.fixed && c.triggerAt > now ->
+          arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, emptyList(), now)))
         c.triggerAt > now -> arm(ctx, c)
         // 꺼진 동안 지나간 재알람은 곧바로 울린다(미션을 안 끝냈으니까)
         c.kind == "followup" -> arm(ctx, c.copy(triggerAt = now + 10_000))

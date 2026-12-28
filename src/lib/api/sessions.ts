@@ -37,6 +37,16 @@ export const apiGetOngoing = async (): Promise<WorkSession | null> => {
   return data ? mapSession(data) : null;
 };
 
+// 실패를 '진행 중 없음'과 구분해야 할 때 — 응답이 실패면 던진다
+export const apiGetOngoingStrict = async (): Promise<WorkSession | null> => {
+  const res = await apiFetch('/worktimer/sessions/ongoing');
+  if (!res.ok) throw new Error(`ongoing ${res.status}`);
+  const text = await res.text();
+  if (!text) return null;
+  const data = JSON.parse(text);
+  return data ? mapSession(data) : null;
+};
+
 export const apiStart = (date: string) =>
   apiJson<ApiSession>('/worktimer/sessions', {
     method: 'POST',
