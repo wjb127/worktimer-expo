@@ -37,6 +37,7 @@ import {
   getFallbackPending,
   pendingFromPresented,
   acceptFallbackResponse,
+  setFallbackPending,
 } from '../lib/alarmFallback';
 import { track } from '../lib/analytics';
 
@@ -70,7 +71,17 @@ export function MissionHost() {
     };
     Notifications.getLastNotificationResponseAsync().then(onResponse).catch(() => {});
     const sub = Notifications.addNotificationResponseReceivedListener((r) => void onResponse(r));
-    return () => sub.remove();
+    // 앱을 켜 둔 채 알람이 울린 경우 — 배너만 뜨고 누르지 않을 수 있으니 바로 미션을 띄운다
+    const recv = Notifications.addNotificationReceivedListener((n) => {
+      const key = `${n.request.identifier}@${n.date}`;
+      void setFallbackPending(n.request.content.data as Record<string, unknown>, n.date, key).then((ok) => {
+        if (ok) void check();
+      });
+    });
+    return () => {
+      sub.remove();
+      recv.remove();
+    };
   }, [check]);
 
   useEffect(() => {

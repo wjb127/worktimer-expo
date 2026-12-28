@@ -237,6 +237,11 @@ function Root() {
   // 로그인 상태가 되면 이미 허용된 Expo 푸시 토큰만 백엔드에 등록한다.
   // 권한 팝업은 첫 타이머 시작 시점에만 요청한다.
   // + 홈화면 위젯 데이터 최신화. 둘 다 fire-and-forget 안전(실패 시 조용히 no-op).
+  // 자동 게스트는 첫 설치 1회만 — 로그인되면 끈다(로그아웃 뒤엔 로그인 화면으로 가야 함)
+  useEffect(() => {
+    if (signedIn) setAutoGuest(false);
+  }, [signedIn]);
+
   useEffect(() => {
     if (signedIn) {
       registerForPushNotifications();

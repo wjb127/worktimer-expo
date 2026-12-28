@@ -18,6 +18,7 @@ import { apiFetch, setAuthExpiredHandler } from "../api/client";
 import { apiGetMe } from "../api/profile";
 import { track, identifyUser, resetAnalytics } from "../analytics";
 import { logInPurchases, logOutPurchases } from "../purchases";
+import { refreshAdFree } from "../adFree";
 import { clearPushTokenCache, unregisterPushToken } from "../notifications";
 
 interface AuthState {
@@ -69,7 +70,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           apiGetMe()
             .then((me) => {
               identifyUser(me.id);
-              void logInPurchases(me.id);
+              // 계정이 바뀌면 광고 제거 구매 여부도 다시 본다
+              void logInPurchases(me.id).then(() => refreshAdFree());
             })
             .catch(() => {});
         }
@@ -119,7 +121,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       .then((me) => {
         identifyUser(me.id);
         // RC appUserID를 우리 user id로 통일(크로스디바이스 구독 복원). 키 없으면 no-op.
-        logInPurchases(me.id);
+        void logInPurchases(me.id).then(() => refreshAdFree());
         track("login_success", { provider: me.provider });
       })
       .catch(() => track("login_success"));
@@ -149,6 +151,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     await clearPushTokenCache();
     // RC 익명 appUserID로 리셋(codex: 유저 전환 경합 방지 위해 await). 키 없으면 no-op.
     await logOutPurchases();
+    void refreshAdFree();
   }, []);
 
   return (

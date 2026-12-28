@@ -19,23 +19,21 @@ export function setAdFree(v: boolean) {
   emit(v);
 }
 
-let refreshing: Promise<void> | null = null;
+// 차례로 돈다 — 계정 전환 직후 부른 확인이 이전 계정의 진행 중 확인에 묻히지 않게
+let queue: Promise<void> = Promise.resolve();
 export function refreshAdFree(): Promise<void> {
-  if (refreshing) return refreshing;
-  refreshing = (async () => {
-    try {
-      if (current == null) {
-        const cached = await AsyncStorage.getItem(CACHE_KEY).catch(() => null);
-        if (cached != null && current == null) emit(cached === '1');
-      }
-      // 스토어 확인이 실패하면 캐시를 그대로 둔다(구매자에게 광고가 되살아나지 않게)
-      const v = await hasAdFree();
-      if (v != null) emit(v);
-    } finally {
-      refreshing = null;
+  queue = queue.then(async () => {
+    if (current == null) {
+      const cached = await AsyncStorage.getItem(CACHE_KEY).catch(() => null);
+      if (cached != null && current == null) emit(cached === '1');
     }
-  })();
-  return refreshing;
+    // 스토어 확인이 실패하면 캐시를 그대로 둔다(구매자에게 광고가 되살아나지 않게)
+    const v = await hasAdFree().catch(() => null);
+    if (v != null) emit(v);
+    // 결제 키가 없는 빌드 등 확인할 길이 없고 캐시도 없으면 광고 대상으로 본다
+    else if (current == null) emit(false);
+  });
+  return queue;
 }
 
 // null = 아직 모름(배너를 띄우지 않는다)

@@ -202,7 +202,7 @@ function hasActiveAdFree(info: CustomerInfo): boolean {
 
 // null = 확인 못 함(키 없음·네트워크 실패) — 호출부가 캐시를 그대로 쓴다
 export async function hasAdFree(): Promise<boolean | null> {
-  if (!isReady()) return false;
+  if (!isReady()) return null;
   try {
     return hasActiveAdFree(await Purchases.getCustomerInfo());
   } catch {

@@ -164,6 +164,7 @@ export default function SettingsScreen() {
               onPress: async () => {
                 try {
                   const pair = await signInWithCredential(r.credential);
+                  if (!pair) return;
                   await signInWithTokens(pair.accessToken, pair.refreshToken);
                   track('guest_switched_account', { provider });
                 } catch (e) {

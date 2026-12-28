@@ -2,7 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { FilltimeAlarm } from '../../modules/filltime-activity';
 import { deleteReferencePhoto } from './alarmPhotos';
-import { cancelFallbackAlarm, listFallbackAlarmIds, scheduleFallbackAlarm } from './alarmFallback';
+import {
+  cancelAllFallbackAlarms,
+  cancelFallbackAlarm,
+  listFallbackAlarmIds,
+  refillFallbackBursts,
+  scheduleFallbackAlarm,
+} from './alarmFallback';
 
 // 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit · Android AlarmManager).
 // 서버에는 올리지 않는다(알람은 기기마다 다르게 쓰는 게 자연스럽고, 오프라인에서도 확실히 울려야 한다).
@@ -129,6 +135,7 @@ async function applyToOS(a: AlarmItem): Promise<void> {
     return;
   }
   if (!FilltimeAlarm || alarmSupport() !== 'supported') return;
+  if (Platform.OS === 'ios') await cancelFallbackAlarm(a.id).catch(() => {});
   if (!a.enabled) {
     FilltimeAlarm.cancel(a.id);
     return;
@@ -155,7 +162,8 @@ export async function saveAlarm(list: AlarmItem[], a: AlarmItem): Promise<AlarmI
 
 export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmItem[]> {
   FilltimeAlarm?.cancel(id);
-  if (alarmSupport() === 'fallback') await cancelFallbackAlarm(id).catch(() => {});
+  // iOS 는 지원 여부와 상관없이 대체 알림도 지운다(예전 iOS 에서 만든 알람이 남아 있을 수 있다)
+  if (Platform.OS === 'ios') await cancelFallbackAlarm(id).catch(() => {});
   deleteReferencePhoto(id);
   const next = list.filter((x) => x.id !== id);
   await persist(next);
@@ -167,6 +175,8 @@ export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmI
 export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
   const support = alarmSupport();
   if (support === 'not-yet' || (support === 'supported' && !FilltimeAlarm)) return list;
+  // iOS 26 으로 올라간 뒤 — 예전 대체 알림이 남아 있으면 AlarmKit 와 두 번 울린다
+  if (support === 'supported' && Platform.OS === 'ios') await cancelAllFallbackAlarms().catch(() => {});
   const inOS =
     support === 'fallback'
       ? await listFallbackAlarmIds().catch(() => new Set<string>())
@@ -175,6 +185,8 @@ export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
   const next: AlarmItem[] = [];
   for (const a of list) {
     if (!a.enabled || inOS.has(a.id.toUpperCase())) {
+      // 대체 알람은 다음 회차의 연달아 울림(+1·+2분)을 앱을 열 때마다 채운다
+      if (a.enabled && support === 'fallback') await refillFallbackBursts(a).catch(() => {});
       next.push(a);
       continue;
     }

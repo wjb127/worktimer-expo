@@ -81,7 +81,13 @@ export async function linkGuest(provider: LinkProvider): Promise<LinkOutcome> {
 }
 
 // already_linked 일 때 사용자가 고르면 — 그 소셜 계정으로 로그인(지금 게스트 기록은 남지만 볼 수 없게 됨)
-export async function signInWithCredential(c: SocialCredential): Promise<{ accessToken: string; refreshToken: string }> {
+// 애플 인증 코드는 1회용(연결 시도 때 서버가 이미 썼을 수 있다) → 애플은 다시 로그인 창을 띄워 새로 받는다.
+// 사용자가 닫으면 null.
+export async function signInWithCredential(
+  prev: SocialCredential,
+): Promise<{ accessToken: string; refreshToken: string } | null> {
+  const c = prev.provider === 'apple' ? await getSocialCredential('apple') : prev;
+  if (!c) return null;
   if (c.provider === 'google') {
     return apiJson('/auth/google', { method: 'POST', body: JSON.stringify({ idToken: c.token }) });
   }

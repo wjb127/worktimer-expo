@@ -43,19 +43,49 @@ export function shiftSlot(s: FallbackSlot, addMin: number): FallbackSlot {
   };
 }
 
-// 한 알람이 차지할 알림 슬롯 — iOS 는 예약 알림이 64개까지라 아낀다(매일이면 요일별로 쪼개지 않는다)
+// 한 알람의 '기본' 슬롯(정시 한 번) — 반복 예약. iOS 는 예약 알림이 64개까지라 매일이면 요일별로 쪼개지 않는다.
+// 미션 알람의 +1·+2분 연달아 울림은 반복 예약이 아니라 다가오는 회차만 날짜 예약한다(BURST_*).
+// → 미션을 끝내면 그 회차의 남은 울림을 취소할 수 있고, 슬롯도 덜 쓴다.
 export function fallbackSlots(a: FallbackAlarmInput): FallbackSlot[] {
-  const burst = a.mission !== 'none' ? [0, 1, 2] : [0];
   const days = [...new Set(a.weekdays)].sort();
-  const bases: FallbackSlot[] =
-    days.length === 0 || days.length === 7
-      ? [{ weekday: null, hour: a.hour, minute: a.minute }]
-      : days.map((d) => ({ weekday: d, hour: a.hour, minute: a.minute }));
-  return bases.flatMap((b) => burst.map((m) => shiftSlot(b, m)));
+  return days.length === 0 || days.length === 7
+    ? [{ weekday: null, hour: a.hour, minute: a.minute }]
+    : days.map((d) => ({ weekday: d, hour: a.hour, minute: a.minute }));
+}
+
+export const BURST_MINUTES = [1, 2];
+// 연달아 울림을 미리 깔아 둘 회차 수(앱을 열 때마다 다시 채운다)
+const BURST_OCCURRENCES = 2;
+// 울리기 시작한 회차는 이 시간 동안 '진행 중'으로 보고 연달아 울림을 유지한다
+const IN_PROGRESS_MS = 3 * 60_000;
+
+// 반복 알람의 다가오는 정시(ms) — now-3분 이후, 최대 count 개
+export function nextOccurrences(a: FallbackAlarmInput, now: number, count: number): number[] {
+  const days = new Set(a.weekdays);
+  const out: number[] = [];
+  const d = new Date(now);
+  d.setHours(a.hour, a.minute, 0, 0);
+  d.setDate(d.getDate() - 1);
+  for (let i = 0; i < 10 && out.length < count; i++) {
+    const t = d.getTime();
+    if (t > now - IN_PROGRESS_MS && (days.size === 0 || days.size === 7 || days.has(d.getDay()))) out.push(t);
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
 }
 
 function idPrefix(alarmId: string) {
   return `${PREFIX}${alarmId.toUpperCase()}:`;
+}
+
+function burstId(alarmId: string, baseMs: number, k: number) {
+  return `${idPrefix(alarmId)}b${baseMs}:${k}`;
+}
+
+// 'ftalarm:ID:b<base>:<k>' → base(ms). 연달아 울림이 아니면 null
+function burstBase(identifier: string): number | null {
+  const m = /:b(\d+):\d+$/.exec(identifier);
+  return m ? Number(m[1]) : null;
 }
 
 export async function cancelFallbackAlarm(alarmId: string): Promise<void> {
@@ -67,14 +97,72 @@ export async function cancelFallbackAlarm(alarmId: string): Promise<void> {
   );
 }
 
-export async function scheduleFallbackAlarm(a: FallbackAlarmInput, fireInSeconds?: number): Promise<void> {
-  await cancelFallbackAlarm(a.id);
-  const content = {
+// iOS 26 으로 올라가 AlarmKit 를 쓰게 되면 남은 대체 알림을 전부 지운다(두 번 울림 방지)
+export async function cancelAllFallbackAlarms(): Promise<void> {
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    all
+      .filter((n) => n.identifier.startsWith(PREFIX))
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {})),
+  );
+}
+
+function contentFor(a: FallbackAlarmInput) {
+  return {
     title: a.label || '필타임 알람',
     body: a.mission !== 'none' ? '눌러서 미션을 끝내야 알람이 멈춰요' : '알람 시간이에요',
     sound: 'default' as const,
     data: { kind: 'filltime-alarm', alarmId: a.id.toUpperCase(), mission: a.mission, level: a.level, label: a.label },
   };
+}
+
+// 업무 중 반복 알림(notifications.ts 의 'interval-work-')보다 알람이 먼저다 —
+// iOS 는 가까운 64개만 남기므로, 넘치면 가장 먼 업무 알림부터 지운다.
+const IOS_LIMIT = 64;
+const INTERVAL_PREFIX = 'interval-work-';
+async function keepWithinIosLimit(): Promise<void> {
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  let over = all.length - IOS_LIMIT;
+  if (over <= 0) return;
+  const work = all
+    .filter((n) => n.identifier.startsWith(INTERVAL_PREFIX))
+    .sort((x, y) => Number(y.identifier.slice(INTERVAL_PREFIX.length)) - Number(x.identifier.slice(INTERVAL_PREFIX.length)));
+  for (const n of work) {
+    if (over <= 0) break;
+    await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
+    over--;
+  }
+}
+
+// 연달아 울림을 다가오는 회차만큼 채운다 — 미션을 이미 끝낸 회차, 지난 시각은 빼고.
+// 앱을 열 때마다(reconcile) 불러서 다음 회차를 깔아 둔다.
+export async function refillFallbackBursts(a: FallbackAlarmInput, now: number = Date.now()): Promise<void> {
+  if (a.mission === 'none' || a.weekdays.length === 0) return; // 한 번 알람은 저장할 때 다 깔았다
+  const h = await readHandled();
+  const ID = a.id.toUpperCase();
+  const bases = nextOccurrences(a, now, BURST_OCCURRENCES).filter(
+    (b) => !(h.doneAlarmId === ID && h.doneAt >= b),
+  );
+  const want = new Map<string, number>();
+  for (const b of bases) for (const k of BURST_MINUTES) want.set(burstId(a.id, b, k), b + k * 60_000);
+
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  const have = new Set<string>();
+  for (const n of all) {
+    if (!n.identifier.startsWith(idPrefix(a.id)) || burstBase(n.identifier) == null) continue;
+    if (want.has(n.identifier)) have.add(n.identifier);
+    else await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
+  }
+  const T = Notifications.SchedulableTriggerInputTypes;
+  for (const [id, at] of want) {
+    if (have.has(id) || at <= now) continue;
+    await Notifications.scheduleNotificationAsync({ identifier: id, content: contentFor(a), trigger: { type: T.DATE, date: new Date(at) } });
+  }
+}
+
+export async function scheduleFallbackAlarm(a: FallbackAlarmInput, fireInSeconds?: number): Promise<void> {
+  await cancelFallbackAlarm(a.id);
+  const content = contentFor(a);
   const T = Notifications.SchedulableTriggerInputTypes;
 
   if (fireInSeconds != null) {
@@ -86,25 +174,41 @@ export async function scheduleFallbackAlarm(a: FallbackAlarmInput, fireInSeconds
     return;
   }
 
-  const once = a.weekdays.length === 0;
-  const slots = fallbackSlots(a);
-  for (let i = 0; i < slots.length; i++) {
-    const s = slots[i];
-    let trigger: Notifications.NotificationTriggerInput;
-    if (once) {
-      // 한 번 — 다음에 오는 그 시각(지났으면 내일). 연달아 울림은 분만 더한다.
+  // 중간에 실패하면 이미 건 것도 지운다 — 목록에 없는 알람이 울리면 끌 방법이 없다
+  try {
+    if (a.weekdays.length === 0) {
+      // 한 번 — 다음에 오는 그 시각(지났으면 내일). 미션이면 연달아 울림도 같이 날짜 예약.
       const d = new Date();
       d.setHours(a.hour, a.minute, 0, 0);
       if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
-      d.setMinutes(d.getMinutes() + (i % 3));
-      trigger = { type: T.DATE, date: d };
-    } else if (s.weekday == null) {
-      trigger = { type: T.DAILY, hour: s.hour, minute: s.minute };
+      const base = d.getTime();
+      await Notifications.scheduleNotificationAsync({ identifier: `${idPrefix(a.id)}0`, content, trigger: { type: T.DATE, date: new Date(base) } });
+      if (a.mission !== 'none') {
+        for (const k of BURST_MINUTES) {
+          await Notifications.scheduleNotificationAsync({
+            identifier: burstId(a.id, base, k),
+            content,
+            trigger: { type: T.DATE, date: new Date(base + k * 60_000) },
+          });
+        }
+      }
     } else {
-      trigger = { type: T.WEEKLY, weekday: s.weekday + 1, hour: s.hour, minute: s.minute };
+      const slots = fallbackSlots(a);
+      for (let i = 0; i < slots.length; i++) {
+        const s = slots[i];
+        const trigger: Notifications.NotificationTriggerInput =
+          s.weekday == null
+            ? { type: T.DAILY, hour: s.hour, minute: s.minute }
+            : { type: T.WEEKLY, weekday: s.weekday + 1, hour: s.hour, minute: s.minute };
+        await Notifications.scheduleNotificationAsync({ identifier: `${idPrefix(a.id)}${i}`, content, trigger });
+      }
+      await refillFallbackBursts(a);
     }
-    await Notifications.scheduleNotificationAsync({ identifier: `${idPrefix(a.id)}${i}`, content, trigger });
+  } catch (e) {
+    await cancelFallbackAlarm(a.id).catch(() => {});
+    throw e;
   }
+  await keepWithinIosLimit().catch(() => {});
 }
 
 // OS 에 예약이 남아 있는 알람 id — 한 번 알람이 울리고 나면 빠진다
@@ -190,6 +294,22 @@ export async function completeFallbackMission(): Promise<void> {
   if (cur) {
     const h = await readHandled();
     await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify({ ...h, doneAlarmId: cur.rootId, doneAt: Date.now() }));
+    // 이번 회차(이미 울리기 시작한 것)의 +1·+2분 울림을 취소한다 — 미션을 끝냈으면 더 울리면 안 된다
+    try {
+      const now = Date.now();
+      const all = await Notifications.getAllScheduledNotificationsAsync();
+      await Promise.all(
+        all
+          .filter((n) => n.identifier.startsWith(idPrefix(cur.rootId)))
+          .filter((n) => {
+            const b = burstBase(n.identifier);
+            return b != null && b <= now;
+          })
+          .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {})),
+      );
+    } catch {
+      // 무시
+    }
   }
   await AsyncStorage.removeItem(PENDING_KEY);
   try {
