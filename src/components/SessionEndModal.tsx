@@ -13,16 +13,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Todo,
-  apiListTodos,
-  apiUpdateTodo,
-  apiSetSessionTodos,
-  apiUpdateSessionMeta,
-} from '../lib/api/todos';
+import { apiUpdateSessionMeta } from '../lib/api/todos';
 import { colors } from '../theme/colors';
 
-// 타이머 종료 직후 "무슨 업무를 했는지" 기록 + 할일 연결 모달.
+// 타이머 종료 직후 "무슨 업무를 했는지" 기록 모달.
 // sessionId 가 null 이면 닫힌 상태.
 export default function SessionEndModal({
   sessionId,
@@ -34,34 +28,14 @@ export default function SessionEndModal({
   onClose: () => void;
 }) {
   const [description, setDescription] = useState('');
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [markDone, setMarkDone] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const insets = useSafeAreaInsets();
 
-  // 모달이 열릴 때마다 초기화 + 진행중 할일 로드
+  // 모달이 열릴 때마다 초기화
   useEffect(() => {
     if (!sessionId) return;
     setDescription('');
-    setSelected(new Set());
-    setMarkDone(false);
-    setLoading(true);
-    apiListTodos({ status: 'pending' })
-      .then((list) => setTodos(list))
-      .catch(() => setTodos([]))
-      .finally(() => setLoading(false));
   }, [sessionId]);
-
-  const toggleTodo = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const handleSave = async () => {
     if (!sessionId || saving) return;
@@ -70,15 +44,6 @@ export default function SessionEndModal({
       const desc = description.trim();
       if (desc) {
         await apiUpdateSessionMeta(sessionId, { description: desc });
-      }
-      const ids = [...selected];
-      if (ids.length > 0) {
-        await apiSetSessionTodos(sessionId, ids);
-        if (markDone) {
-          await Promise.all(
-            ids.map((id) => apiUpdateTodo(id, { status: 'done' }))
-          );
-        }
       }
     } catch (e) {
       console.error('save session meta error:', e);
@@ -135,55 +100,6 @@ export default function SessionEndModal({
               multiline
               textAlignVertical="top"
             />
-
-            {/* 할일 연결 */}
-            <Text style={[styles.label, { marginTop: 18 }]}>할 일 연결 (선택)</Text>
-            {loading ? (
-              <ActivityIndicator color={colors.primary} style={{ marginVertical: 16 }} />
-            ) : todos.length === 0 ? (
-              <Text style={styles.emptyTodo}>진행 중인 할 일이 없어요.</Text>
-            ) : (
-              <View style={styles.todoList}>
-                {todos.map((t) => {
-                  const on = selected.has(t.id);
-                  return (
-                    <TouchableOpacity
-                      key={t.id}
-                      style={[styles.todoItem, on && styles.todoItemOn]}
-                      onPress={() => toggleTodo(t.id)}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name={on ? 'checkbox' : 'square-outline'}
-                        size={22}
-                        color={on ? colors.primary : colors.line}
-                      />
-                      <Text style={styles.todoItemText} numberOfLines={1}>
-                        {t.title}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* 완료 처리 토글 (할일 선택 시에만) */}
-            {selected.size > 0 && (
-              <TouchableOpacity
-                style={styles.markDoneRow}
-                onPress={() => setMarkDone((v) => !v)}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name={markDone ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={22}
-                  color={markDone ? colors.primary : colors.line}
-                />
-                <Text style={styles.markDoneText}>
-                  연결한 할 일을 완료로 처리
-                </Text>
-              </TouchableOpacity>
-            )}
           </ScrollView>
 
           {/* 버튼 */}

@@ -145,7 +145,7 @@ export default function SettingsScreen() {
   const handleDeleteAccount = () => {
     Alert.alert(
       '계정 삭제',
-      '모든 기록이 영구 삭제됩니다.\n\n프리미엄 구독 중인 경우 계정을 삭제해도 App Store / Google Play 정기결제는 자동 해지되지 않아요. 아래 "구독 관리 · 해지"에서 먼저 해지해 주세요.',
+      '모든 기록이 영구 삭제됩니다.',
       [
         { text: '취소', style: 'cancel' },
         {
@@ -188,28 +188,9 @@ export default function SettingsScreen() {
   const [shareReq, setShareReq] = useState<ShareRequest | null>(null);
   const [goalSeconds, setGoalSeconds] = useState<number | null>(null);
   const [savingGoal, setSavingGoal] = useState(false);
-  // AI 국외 전송 동의 — 서버가 SSOT. 여기서 끄면 전송이 즉시 차단된다.
-  const [aiConsent, setAiConsent] = useState(false);
-  const [aiConsentSaving, setAiConsentSaving] = useState(false);
   // 주간/월간 리캡 푸시 수신 — 서버가 SSOT(기본 true). false가 부활하지 않게 ?? 사용.
   const [recapPushEnabled, setRecapPushEnabled] = useState(true);
   const [recapPushSaving, setRecapPushSaving] = useState(false);
-
-  // 낙관적 토글 + 실패 시 원복 (togglePublic과 동일 패턴)
-  const handleToggleAiConsent = async (next: boolean) => {
-    const prev = aiConsent;
-    setAiConsent(next);
-    setAiConsentSaving(true);
-    try {
-      const res = await apiUpdateSettings({ aiConsent: next });
-      setAiConsent(res.aiConsent);
-    } catch {
-      setAiConsent(prev);
-      Alert.alert('오류', 'AI 데이터 설정 변경에 실패했어요.');
-    } finally {
-      setAiConsentSaving(false);
-    }
-  };
 
   const handleToggleRecapPush = async (next: boolean) => {
     const prev = recapPushEnabled;
@@ -317,7 +298,6 @@ export default function SettingsScreen() {
       if (meRes.status === 'fulfilled') {
         setMe(meRes.value);
         setGoalSeconds(meRes.value.settings.dailyGoalSeconds);
-        setAiConsent(meRes.value.settings.aiConsent);
         // boolean false가 기본값으로 덮이지 않도록 typeof로 명시 판별
         if (typeof meRes.value.settings.recapPushEnabled === 'boolean') {
           setRecapPushEnabled(meRes.value.settings.recapPushEnabled);
@@ -942,53 +922,7 @@ export default function SettingsScreen() {
         )}
       </View>
 
-      {/* AI 데이터 섹션 — 동의 철회 경로(동의 모달에서 "언제든 끌 수 있다"고 고지) */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>AI 데이터</Text>
-        <View style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>AI 분석에 데이터 사용</Text>
-            <Text style={styles.settingDescription}>
-              대화와 업무 기록 요약이 Anthropic(미국)으로 전송돼요. 끄면 전송이
-              즉시 중단되고 AI 분석은 사용할 수 없어요.
-            </Text>
-          </View>
-          <Switch
-            value={aiConsent}
-            disabled={aiConsentSaving}
-            onValueChange={handleToggleAiConsent}
-            trackColor={{ false: colors.line, true: colors.primary }}
-            thumbColor={colors.white}
-          />
-        </View>
-      </View>
 
-      {/* 구독 섹션 */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>구독</Text>
-        {/* Google Play 구독 정책: 앱 안에서 구독 관리·해지 경로를 제공해야 한다.
-            iOS도 동일 위치에 Apple 구독 설정으로 보낸다(스토어별 딥링크). */}
-        <TouchableOpacity
-          style={styles.settingItem}
-          onPress={() => {
-            const url =
-              Platform.OS === 'ios'
-                ? 'https://apps.apple.com/account/subscriptions'
-                : 'https://play.google.com/store/account/subscriptions?package=kr.codeatlas.worktimer';
-            Linking.openURL(url).catch(() =>
-              Alert.alert(
-                '열 수 없어요',
-                Platform.OS === 'ios'
-                  ? '설정 앱 > Apple 계정 > 구독에서 관리할 수 있어요.'
-                  : 'Play 스토어 앱 > 메뉴 > 결제 및 정기 결제에서 관리할 수 있어요.',
-              ),
-            );
-          }}
-        >
-          <Text style={styles.settingLabel}>구독 관리 · 해지</Text>
-          <Ionicons name="open-outline" size={18} color={colors.inkSub} />
-        </TouchableOpacity>
-      </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>정보</Text>
