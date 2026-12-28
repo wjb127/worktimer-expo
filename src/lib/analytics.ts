@@ -41,7 +41,11 @@ export type AnalyticsEvent =
   | 'pomodoro_stop'
   | 'countdown_start'
   | 'countdown_done'
-  | 'countdown_cancel';
+  | 'countdown_cancel'
+  | 'guest_linked'
+  | 'guest_switched_account'
+  | 'guest_auto_start'
+  | 'onboarding_login';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 

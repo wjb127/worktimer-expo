@@ -28,6 +28,7 @@ import {
 } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./src/lib/auth/AuthContext";
 import LoginScreen from "./src/screens/LoginScreen";
+import AutoGuestStart from "./src/screens/AutoGuestStart";
 import AnnouncementBell from "./src/components/AnnouncementBell";
 import WebShell from "./src/components/WebShell";
 import { MissionHost } from "./src/screens/MissionScreen";
@@ -195,6 +196,7 @@ function Root() {
   const { loading, signedIn } = useAuth();
   // 온보딩 노출 여부 (null = 저장값 로딩 중)
   const [onboardingSeen, setOnboardingSeen] = useState<boolean | null>(null);
+  const [autoGuest, setAutoGuest] = useState(false);
   // 푸시 알림 탭(콜드스타트 + 포그라운드/백그라운드)으로 들어온 리캡 딥링크
   const [pendingRecap, setPendingRecap] = useState<RecapDeepLinkParams | null>(
     null,
@@ -251,10 +253,20 @@ function Root() {
     );
   }
   // 미로그인: 온보딩을 아직 안 봤으면 온보딩 → 그 외엔 로그인
+  // 첫 설치(온보딩을 방금 끝냄)는 로그인 벽 없이 게스트로 바로 시작한다.
+  // 로그아웃한 사람·"이미 계정이 있어요"를 고른 사람은 로그인 화면.
   if (!signedIn) {
     if (!onboardingSeen) {
-      return <OnboardingScreen onDone={() => setOnboardingSeen(true)} />;
+      return (
+        <OnboardingScreen
+          onDone={(opts) => {
+            setAutoGuest(!opts?.wantsLogin);
+            setOnboardingSeen(true);
+          }}
+        />
+      );
     }
+    if (autoGuest) return <AutoGuestStart />;
     return <LoginScreen />;
   }
   return (

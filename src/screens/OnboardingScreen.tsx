@@ -34,7 +34,7 @@ const SLIDES: Slide[] = [
   },
 ];
 
-type Props = { onDone: () => void };
+type Props = { onDone: (opts?: { wantsLogin?: boolean }) => void };
 
 export default function OnboardingScreen({ onDone }: Props) {
   const insets = useSafeAreaInsets();
@@ -61,6 +61,15 @@ export default function OnboardingScreen({ onDone }: Props) {
     track('onboarding_skip', { step });
     await markOnboardingSeen();
     onDone();
+  };
+
+  // 이미 계정이 있는 사람(재설치·기기 변경) — 게스트를 만들지 않고 로그인 화면으로
+  const login = async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    track('onboarding_login');
+    await markOnboardingSeen();
+    onDone({ wantsLogin: true });
   };
 
   const next = () => {
@@ -120,6 +129,15 @@ export default function OnboardingScreen({ onDone }: Props) {
         testID="onboarding-next"
       >
         <Text style={styles.buttonText}>{isLast ? '시작하기' : '다음'}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={login}
+        style={styles.loginLink}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityLabel="이미 계정이 있어요, 로그인"
+        testID="onboarding-login"
+      >
+        <Text style={styles.loginLinkText}>이미 계정이 있어요 · 로그인</Text>
       </TouchableOpacity>
     </View>
   );
@@ -182,4 +200,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   buttonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
+  loginLink: { alignItems: 'center', paddingTop: 14 },
+  loginLinkText: { color: colors.inkSub, fontSize: 14, fontWeight: '600' },
 });

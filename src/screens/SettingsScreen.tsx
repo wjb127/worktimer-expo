@@ -35,6 +35,8 @@ import {
   WeekDay,
 } from '../lib/notifications';
 import { useAuth } from '../lib/auth/AuthContext';
+import { track } from '../lib/analytics';
+import { LinkProvider, linkGuest, linkProviders, signInWithCredential } from '../lib/auth/link';
 import { apiFetch } from '../lib/api/client';
 import { getVersionInfo } from '../lib/appVersion';
 import {
@@ -131,7 +133,53 @@ function StatCard({
 }
 
 export default function SettingsScreen() {
-  const { signOut } = useAuth();
+  const { signOut, signInWithTokens } = useAuth();
+  const [linking, setLinking] = useState<LinkProvider | null>(null);
+
+  // 게스트 기록을 구글·애플 계정으로 옮겨 지킨다(서버에서 같은 계정을 승격 — 기록 그대로)
+  const linkAccount = async (provider: LinkProvider) => {
+    if (linking) return;
+    setLinking(provider);
+    try {
+      const r = await linkGuest(provider);
+      if (r.status === 'canceled') return;
+      if (r.status === 'upgraded') {
+        await signInWithTokens(r.accessToken, r.refreshToken);
+        track('guest_linked', { provider });
+        Alert.alert('계정을 연결했어요', '이제 앱을 지우거나 기기를 바꿔도 기록이 남아요.');
+        void loadProfileAndStats(false);
+        return;
+      }
+      if (r.status === 'already_linked') {
+        Alert.alert(
+          '이미 필타임 계정이 있어요',
+          '이 계정으로는 전에 쓰던 필타임 기록이 있어요. 그 계정으로 바꾸면 지금 게스트 기록은 볼 수 없게 돼요.',
+          [
+            { text: '취소', style: 'cancel' },
+            {
+              text: '그 계정으로 바꾸기',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  const pair = await signInWithCredential(r.credential);
+                  await signInWithTokens(pair.accessToken, pair.refreshToken);
+                  track('guest_switched_account', { provider });
+                } catch (e) {
+                  Alert.alert('로그인하지 못했어요', String((e as Error)?.message ?? e));
+                }
+              },
+            },
+          ],
+        );
+        return;
+      }
+      void loadProfileAndStats(false);
+    } catch (e) {
+      Alert.alert('계정을 연결하지 못했어요', String((e as Error)?.message ?? e));
+    } finally {
+      setLinking(null);
+    }
+  };
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -541,10 +589,34 @@ export default function SettingsScreen() {
                 size={16}
                 color={colors.primary}
               />
-              <Text style={styles.guestNoticeText}>
-                게스트 계정으로 이용 중이에요. 로그아웃하거나 앱을 삭제하면
-                기록을 복구할 수 없어요.
-              </Text>
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={styles.guestNoticeText}>
+                  게스트 계정으로 이용 중이에요. 로그아웃하거나 앱을 삭제하면
+                  기록을 복구할 수 없어요.
+                </Text>
+                {linkProviders().length > 0 && (
+                  <View style={styles.linkRow}>
+                    {linkProviders().map((p) => (
+                      <TouchableOpacity
+                        key={p}
+                        style={[styles.linkBtn, p === 'apple' && styles.linkBtnApple]}
+                        onPress={() => void linkAccount(p)}
+                        disabled={linking != null}
+                        accessibilityLabel={p === 'apple' ? 'Apple 계정으로 기록 지키기' : '구글 계정으로 기록 지키기'}
+                      >
+                        <Ionicons
+                          name={p === 'apple' ? 'logo-apple' : 'logo-google'}
+                          size={14}
+                          color={p === 'apple' ? colors.white : colors.ink}
+                        />
+                        <Text style={[styles.linkBtnText, p === 'apple' && { color: colors.white }]}>
+                          {linking === p ? '연결 중…' : p === 'apple' ? 'Apple로 기록 지키기' : '구글로 기록 지키기'}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
             </View>
           )}
         </View>
@@ -1158,6 +1230,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.primaryFaint,
   },
+  linkRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  linkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  linkBtnApple: { backgroundColor: '#000', borderColor: '#000' },
+  linkBtnText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   guestNoticeText: {
     flex: 1,
     fontSize: 12,
