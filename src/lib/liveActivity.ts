@@ -18,6 +18,8 @@ function nativeModule() {
 }
 
 let sessionStartMs: number | null = null;
+// 뽀모도로 단계(없으면 null) — Live Activity 가 나중에 시작돼도 붙일 수 있게 들고 있는다
+let phase: { label: string; endMs: number } | null = null;
 // 마지막으로 보낸 기준값 — 같으면 update 를 생략한다(10초마다 불려도 실제 호출은 거의 없음)
 let lastSentKey: string | null = null;
 
@@ -49,6 +51,7 @@ export async function startLiveActivity(
     const id = await native.start(startMs, base, from, goal);
     sessionStartMs = id ? startMs : null;
     lastSentKey = id ? `${base}|${from}|${goal}` : null;
+    if (id && phase && native.setPhase) await native.setPhase(phase.label, phase.endMs);
     return id ?? null;
   } catch (error) {
     console.error('Failed to start Live Activity:', error);
@@ -83,6 +86,22 @@ export async function updateLiveActivity(
   } catch (error) {
     console.error('Failed to update Live Activity:', error);
     return false;
+  }
+}
+
+/**
+ * 뽀모도로 단계 표시 — label 이 있으면 잠금화면 큰 타이머가 endMs 까지 거꾸로 센다.
+ * null 이면 평소 '몰입 중' 표시. 활동이 아직 없으면 기억만 해 두고 시작할 때 붙인다.
+ */
+export async function setLiveActivityPhase(label: string | null, endMs: number | null): Promise<void> {
+  phase = label && endMs ? { label, endMs } : null;
+  const native = nativeModule();
+  if (!native?.setPhase) return;
+  try {
+    if (!native.isRunning()) return;
+    await native.setPhase(phase?.label ?? null, phase?.endMs ?? null);
+  } catch (error) {
+    console.error('Failed to set Live Activity phase:', error);
   }
 }
 

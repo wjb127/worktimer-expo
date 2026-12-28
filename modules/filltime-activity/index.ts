@@ -13,6 +13,8 @@ export interface FilltimeActivityNative {
   ): Promise<string | null>;
   update(todayBaseSeconds: number, todayCountFromMs: number, goalSeconds: number): Promise<boolean>;
   end(): Promise<boolean>;
+  // 1.1.0+ 빌드에만 있다(구빌드는 undefined)
+  setPhase?(label: string | null, endMs: number | null): Promise<boolean>;
 }
 
 export const FilltimeActivity = requireOptionalNativeModule<FilltimeActivityNative>('FilltimeActivity');

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { setLiveActivityPhase } from '../../lib/liveActivity';
 import { Alert, AppState, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { colors } from '../../theme/colors';
@@ -107,6 +108,15 @@ export default function PomodoroPanel({
       busy.current = false;
     }
   }, [apply, onSessionChanged, settings]);
+
+  // 잠금화면 Live Activity 에 '집중 2/4' 와 남은 시간 표시(휴식엔 세션이 없어 활동이 내려간다)
+  useEffect(() => {
+    if (st?.phase === 'focus') {
+      void setLiveActivityPhase(`집중 ${roundInCycle(st.round, settings)}/${settings.roundsBeforeLong}`, st.endsAt);
+    } else {
+      void setLiveActivityPhase(null, null);
+    }
+  }, [st, settings]);
 
   useEffect(() => {
     if (!st) return;

@@ -12,6 +12,8 @@ struct FilltimeActivityAttributes: ActivityAttributes {
         var todayBaseSeconds: Int
         var todayCountFrom: Date
         var goalSeconds: Int
+        var phaseLabel: String? = nil
+        var phaseEnd: Date? = nil
     }
 
     var sessionStart: Date
@@ -75,6 +77,9 @@ extension FilltimeActivityAttributes.ContentState {
         return start...start.addingTimeInterval(Double(max(goalSeconds, 60)))
     }
 
+    // 뽀모도로 단계 중이면 그 라벨, 아니면 '몰입 중'
+    var title: String { phaseLabel ?? "몰입 중" }
+
     var goalLabel: String {
         let h = goalSeconds / 3600
         let m = (goalSeconds % 3600) / 60
@@ -86,6 +91,20 @@ extension FilltimeActivityAttributes.ContentState {
 
 private func countUp(from date: Date) -> ClosedRange<Date> {
     date...Date.distantFuture
+}
+
+// 큰 타이머 — 뽀모도로 단계가 있으면 끝 시각까지 거꾸로, 없으면 세션 시작부터 위로
+struct MainTimerText: View {
+    let sessionStart: Date
+    let state: FilltimeActivityAttributes.ContentState
+
+    var body: some View {
+        if let end = state.phaseEnd, state.phaseLabel != nil {
+            Text(timerInterval: min(Date(), end)...end, countsDown: true)
+        } else {
+            Text(timerInterval: countUp(from: sessionStart), countsDown: false)
+        }
+    }
 }
 
 private func hhmm(_ date: Date) -> String {
@@ -124,7 +143,7 @@ struct FilltimeLockScreenView: View {
             // 1행: 마크 + 상태 + 시작 시각
             HStack(spacing: 8) {
                 FilltimeMark(size: 22)
-                Text("몰입 중")
+                Text(state.title)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(FT.ink)
                 Text("· \(hhmm(sessionStart)) 시작")
@@ -141,7 +160,7 @@ struct FilltimeLockScreenView: View {
 
             // 2행: 큰 세션 타이머 + 오늘 누적
             HStack(alignment: .lastTextBaseline) {
-                Text(timerInterval: countUp(from: sessionStart), countsDown: false)
+                MainTimerText(sessionStart: sessionStart, state: state)
                     .font(.system(size: 40, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(FT.ink)
@@ -182,7 +201,7 @@ struct FilltimeLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         FilltimeMark(size: 20)
-                        Text("몰입 중")
+                        Text(context.state.title)
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(FT.ink)
                     }
@@ -197,7 +216,7 @@ struct FilltimeLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .lastTextBaseline) {
-                            Text(timerInterval: countUp(from: context.attributes.sessionStart), countsDown: false)
+                            MainTimerText(sessionStart: context.attributes.sessionStart, state: context.state)
                                 .font(.system(size: 34, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(FT.ink)
@@ -223,7 +242,7 @@ struct FilltimeLiveActivity: Widget {
             } compactLeading: {
                 FilltimeMark(size: 18)
             } compactTrailing: {
-                Text(timerInterval: countUp(from: context.attributes.sessionStart), countsDown: false)
+                MainTimerText(sessionStart: context.attributes.sessionStart, state: context.state)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(FT.brandLight)

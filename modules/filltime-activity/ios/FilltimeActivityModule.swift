@@ -11,6 +11,9 @@ struct FilltimeActivityAttributes: ActivityAttributes {
     var todayCountFrom: Date
     // 일일 목표(초)
     var goalSeconds: Int
+    // 뽀모도로 단계 — 있으면 큰 타이머가 이 시각까지 거꾸로 센다(예: "집중 2/4"). 옵셔널이라 예전 상태와 호환.
+    var phaseLabel: String? = nil
+    var phaseEnd: Date? = nil
   }
 
   // 세션 시작 시각 — 잠금화면 타이머는 이 값에서 OS가 직접 센다(JS 갱신 불필요)
@@ -67,12 +70,36 @@ public class FilltimeActivityModule: Module {
       if #available(iOS 16.2, *) {
         let activities = Activity<FilltimeActivityAttributes>.activities
         if activities.isEmpty { return false }
-        let state = FilltimeActivityAttributes.ContentState(
-          todayBaseSeconds: max(0, todayBaseSeconds),
-          todayCountFrom: Date(timeIntervalSince1970: todayCountFromMs / 1000),
-          goalSeconds: max(60, goalSeconds)
-        )
         for activity in activities {
+          var state = FilltimeActivityAttributes.ContentState(
+            todayBaseSeconds: max(0, todayBaseSeconds),
+            todayCountFrom: Date(timeIntervalSince1970: todayCountFromMs / 1000),
+            goalSeconds: max(60, goalSeconds)
+          )
+          // 단계는 setPhase 가 따로 관리 — 기준값 갱신으로 지워지지 않게 이어 붙인다
+          state.phaseLabel = activity.content.state.phaseLabel
+          state.phaseEnd = activity.content.state.phaseEnd
+          await activity.update(.init(state: state, staleDate: nil))
+        }
+        return true
+      }
+      return false
+    }
+
+    // 단계 설정·해제 — label 이 비면 일반 '몰입 중' 표시로 돌아간다
+    AsyncFunction("setPhase") { (label: String?, endMs: Double?) async -> Bool in
+      if #available(iOS 16.2, *) {
+        let activities = Activity<FilltimeActivityAttributes>.activities
+        if activities.isEmpty { return false }
+        for activity in activities {
+          var state = activity.content.state
+          if let label = label, !label.isEmpty, let endMs = endMs {
+            state.phaseLabel = label
+            state.phaseEnd = Date(timeIntervalSince1970: endMs / 1000)
+          } else {
+            state.phaseLabel = nil
+            state.phaseEnd = nil
+          }
           await activity.update(.init(state: state, staleDate: nil))
         }
         return true
