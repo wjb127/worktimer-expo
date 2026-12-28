@@ -124,9 +124,8 @@ enum FTAlarmEngine {
     secondary: AlarmButton?,
     behavior: AlarmPresentation.Alert.SecondaryButtonBehavior?
   ) -> AlarmPresentation.Alert {
-    if #available(iOS 26.1, *) {
-      return AlarmPresentation.Alert(title: title, secondaryButton: secondary, secondaryButtonBehavior: behavior)
-    }
+    // 26.1 의 새 init 은 쓰지 않는다 — 빌드 서버 Xcode 가 26.0 SDK 여도 컴파일되게.
+    // stopButton 은 26.1 부터 무시될 뿐 동작에는 문제없다.
     let stop = AlarmButton(text: "끄기", textColor: .white, systemImageName: "stop.circle")
     return AlarmPresentation.Alert(title: title, stopButton: stop, secondaryButton: secondary, secondaryButtonBehavior: behavior)
   }
