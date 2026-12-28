@@ -71,3 +71,40 @@ export function mathMatches(p: MathProblem, input: string): boolean {
   const v = Number(input.trim());
   return input.trim() !== '' && Number.isFinite(v) && v === p.answer;
 }
+
+// 흔들기 — 난이도별 흔들어야 하는 횟수
+export const SHAKE_TARGET: Record<1 | 2 | 3, number> = { 1: 30, 2: 60, 3: 100 };
+
+// 가속도(중력 단위 g) 크기 변화가 이만큼 넘을 때 한 번 흔든 것으로 센다
+export const SHAKE_THRESHOLD = 1.6;
+// 한 번 센 뒤 이 시간(ms) 안의 흔들림은 같은 동작으로 본다
+export const SHAKE_DEBOUNCE_MS = 120;
+
+export function shakeTarget(level: number): number {
+  return SHAKE_TARGET[(Math.max(1, Math.min(3, level)) as 1 | 2 | 3)];
+}
+
+// 흔들기 판정 상태 기계 — 순수 함수라 테스트할 수 있다
+export interface ShakeState {
+  count: number;
+  lastAt: number;
+}
+
+export function nextShake(
+  s: ShakeState,
+  sample: { x: number; y: number; z: number },
+  now: number,
+): ShakeState {
+  const mag = Math.sqrt(sample.x * sample.x + sample.y * sample.y + sample.z * sample.z);
+  if (mag < SHAKE_THRESHOLD || now - s.lastAt < SHAKE_DEBOUNCE_MS) return s;
+  return { count: s.count + 1, lastAt: now };
+}
+
+// 사진 — Vision 특징 거리 기준(작을수록 비슷). 난이도가 높을수록 더 비슷해야 한다.
+// 실기기에서 같은 장소 0.3~0.6, 다른 장소 0.8 이상을 가정한 시작값 — 실측 후 조정.
+export const PHOTO_MAX_DISTANCE: Record<1 | 2 | 3, number> = { 1: 0.75, 2: 0.65, 3: 0.55 };
+
+export function photoMatches(distance: number, level: number): boolean {
+  if (distance < 0) return false;
+  return distance <= PHOTO_MAX_DISTANCE[(Math.max(1, Math.min(3, level)) as 1 | 2 | 3)];
+}

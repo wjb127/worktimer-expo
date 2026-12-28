@@ -33,7 +33,9 @@ export type AnalyticsEvent =
   // 알람 (1.1.0)
   | 'alarm_saved'
   | 'alarm_mission_open'
-  | 'alarm_mission_done';
+  | 'alarm_mission_done'
+  | 'alarm_mission_fallback'
+  | 'alarm_photo_attempt';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 

@@ -49,6 +49,7 @@ export interface FilltimeAlarmNative {
   getPendingMission(): FilltimePendingMission | null;
   extendFollowUp(seconds: number): Promise<void>;
   completeMission(): boolean;
+  compareImages(a: string, b: string): Promise<number>; // 거리, 실패 -1
 }
 
 export const FilltimeAlarm = requireOptionalNativeModule<FilltimeAlarmNative>('FilltimeAlarm');

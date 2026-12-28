@@ -1,4 +1,12 @@
-import { makeMathProblem, makeTypingSentence, mathMatches, typingMatches } from './missions';
+import {
+  makeMathProblem,
+  makeTypingSentence,
+  mathMatches,
+  nextShake,
+  photoMatches,
+  shakeTarget,
+  typingMatches,
+} from './missions';
 import { describeRepeat, describeUntil, nextFireDate, sortAlarms } from './alarms';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -7,6 +15,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('../../modules/filltime-activity', () => ({ FilltimeAlarm: null }));
+jest.mock('./alarmPhotos', () => ({ deleteReferencePhoto: jest.fn() }));
 
 // 고정 난수 — 같은 입력이면 같은 문제
 function seq(...vals: number[]) {
@@ -81,5 +90,34 @@ describe('알람 반복·다음 시각', () => {
       { ...base, id: 'c', hour: 6, minute: 30, weekdays: [] },
     ]);
     expect(list.map((a) => a.id)).toEqual(['c', 'b']);
+  });
+});
+
+describe('흔들기 미션', () => {
+  it('세게 흔들 때만 세고, 너무 빠른 연속 흔들림은 한 번으로 본다', () => {
+    let st = { count: 0, lastAt: 0 };
+    st = nextShake(st, { x: 0, y: 0, z: 1 }, 1000); // 가만히 — 중력만
+    expect(st.count).toBe(0);
+    st = nextShake(st, { x: 2, y: 0.5, z: 1 }, 1100);
+    expect(st.count).toBe(1);
+    st = nextShake(st, { x: 2, y: 0.5, z: 1 }, 1150); // 50ms 뒤 — 같은 동작
+    expect(st.count).toBe(1);
+    st = nextShake(st, { x: -2, y: 0, z: 1 }, 1300);
+    expect(st.count).toBe(2);
+  });
+
+  it('난이도별 목표 횟수', () => {
+    expect(shakeTarget(1)).toBe(30);
+    expect(shakeTarget(3)).toBe(100);
+    expect(shakeTarget(9)).toBe(100);
+  });
+});
+
+describe('사진 미션', () => {
+  it('거리가 기준 이하일 때만 통과, 비교 실패(-1)는 항상 실패', () => {
+    expect(photoMatches(0.4, 1)).toBe(true);
+    expect(photoMatches(0.7, 1)).toBe(true);
+    expect(photoMatches(0.7, 3)).toBe(false);
+    expect(photoMatches(-1, 1)).toBe(false);
   });
 });

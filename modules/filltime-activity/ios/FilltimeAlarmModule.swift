@@ -3,6 +3,7 @@ import Foundation
 import ActivityKit
 import AppIntents
 import SwiftUI
+import Vision
 #if canImport(AlarmKit)
 import AlarmKit
 #endif
@@ -284,6 +285,27 @@ public class FilltimeAlarmModule: Module {
         try? await FTAlarmEngine.schedule(id: uuid, cfg: cfg, schedule: .fixed(Date().addingTimeInterval(seconds)))
       }
       #endif
+    }
+
+    // 사진 미션 — 두 사진이 같은 장소인지 Vision 특징 거리로 잰다(작을수록 비슷).
+    // 반환: 거리(0 이상). 읽기 실패면 -1.
+    AsyncFunction("compareImages") { (a: String, b: String) async -> Double in
+      return await withCheckedContinuation { cont in
+        DispatchQueue.global(qos: .userInitiated).async {
+          func print_(_ path: String) -> VNFeaturePrintObservation? {
+            let url = path.hasPrefix("file://") ? URL(string: path) : URL(fileURLWithPath: path)
+            guard let url else { return nil }
+            let req = VNGenerateImageFeaturePrintRequest()
+            let handler = VNImageRequestHandler(url: url, options: [:])
+            do { try handler.perform([req]) } catch { return nil }
+            return req.results?.first as? VNFeaturePrintObservation
+          }
+          guard let fa = print_(a), let fb = print_(b) else { cont.resume(returning: -1); return }
+          var d: Float = 0
+          do { try fa.computeDistance(&d, to: fb) } catch { cont.resume(returning: -1); return }
+          cont.resume(returning: Double(d))
+        }
+      }
     }
 
     Function("completeMission") { () -> Bool in

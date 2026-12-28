@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { FilltimeAlarm } from '../../modules/filltime-activity';
+import { deleteReferencePhoto } from './alarmPhotos';
 
 // 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit).
 // 서버에는 올리지 않는다(알람은 기기마다 다르게 쓰는 게 자연스럽고, 오프라인에서도 확실히 울려야 한다).
@@ -27,8 +28,7 @@ export const MISSION_LABEL: Record<MissionType, string> = {
   photo: '사진 찍기',
 };
 
-// 이번 묶음에서 실제로 고를 수 있는 미션 (흔들기·사진은 다음 묶음)
-export const AVAILABLE_MISSIONS: MissionType[] = ['none', 'math', 'typing'];
+export const AVAILABLE_MISSIONS: MissionType[] = ['none', 'math', 'typing', 'shake', 'photo'];
 
 export const WEEKDAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -147,6 +147,7 @@ export async function saveAlarm(list: AlarmItem[], a: AlarmItem): Promise<AlarmI
 
 export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmItem[]> {
   FilltimeAlarm?.cancel(id);
+  deleteReferencePhoto(id);
   const next = list.filter((x) => x.id !== id);
   await persist(next);
   return next;

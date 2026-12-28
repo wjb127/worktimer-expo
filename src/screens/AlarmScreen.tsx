@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -18,6 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { track } from '../lib/analytics';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Image } from 'react-native';
+import { hasReferencePhoto, referencePhoto, saveReferencePhoto } from '../lib/alarmPhotos';
 import { TimeWheel } from '../components/TimeRangeWheel';
 import {
   AlarmItem,
@@ -113,6 +116,10 @@ export default function AlarmScreen() {
 
   const onSave = async () => {
     if (!editing) return;
+    if (editing.mission === 'photo' && !hasReferencePhoto(editing.id)) {
+      Alert.alert('기준 사진이 필요해요', '알람을 끌 때 찍을 장소(예: 세면대)를 먼저 찍어 주세요.');
+      return;
+    }
     if (await persist({ ...editing, enabled: true })) {
       track('alarm_saved', {
         isNew,
@@ -239,7 +246,10 @@ function AlarmEditor({
   onDelete: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [photoVer, setPhotoVer] = useState(0);
   if (!alarm) return null;
+  const hasPhoto = alarm.mission === 'photo' && hasReferencePhoto(alarm.id);
   const set = (patch: Partial<AlarmItem>) => onChange({ ...alarm, ...patch });
   const toggleDay = (d: number) =>
     set({
@@ -312,6 +322,30 @@ function AlarmEditor({
               })}
             </View>
 
+            {alarm.mission === 'photo' && (
+              <View style={styles.photoSetup}>
+                {hasPhoto ? (
+                  <Image
+                    key={photoVer}
+                    source={{ uri: `${referencePhoto(alarm.id).uri}?v=${photoVer}` }}
+                    style={styles.photoThumb}
+                  />
+                ) : (
+                  <View style={[styles.photoThumb, styles.photoEmpty]}>
+                    <Ionicons name="image-outline" size={26} color={colors.inkSub} />
+                  </View>
+                )}
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={styles.photoText}>
+                    {hasPhoto ? '알람을 끌 때 이 장소를 다시 찍어요.' : '아침에 가야 하는 장소(세면대·현관 등)를 찍어 두세요.'}
+                  </Text>
+                  <TouchableOpacity style={styles.photoBtn} onPress={() => setCameraOpen(true)}>
+                    <Text style={styles.photoBtnText}>{hasPhoto ? '다시 찍기' : '기준 사진 찍기'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             {alarm.mission !== 'none' ? (
               <>
                 <Text style={styles.label}>난이도</Text>
@@ -368,7 +402,80 @@ function AlarmEditor({
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
+      {cameraOpen && (
+        <ReferenceCamera
+          onClose={() => setCameraOpen(false)}
+          onCaptured={(uri) => {
+            saveReferencePhoto(alarm.id, uri);
+            setPhotoVer((v) => v + 1);
+            setCameraOpen(false);
+          }}
+        />
+      )}
     </Modal>
+  );
+}
+
+// 사진 미션 기준 사진 촬영
+function ReferenceCamera({
+  onClose,
+  onCaptured,
+}: {
+  onClose: () => void;
+  onCaptured: (uri: string) => void;
+}) {
+  const [perm, requestPerm] = useCameraPermissions();
+  const cam = useRef<CameraView>(null);
+  const [busy, setBusy] = useState(false);
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (perm && !perm.granted && perm.canAskAgain) void requestPerm();
+  }, [perm, requestPerm]);
+
+  const shoot = async () => {
+    if (!cam.current || busy) return;
+    setBusy(true);
+    try {
+      const pic = await cam.current.takePictureAsync({ quality: 0.5 });
+      onCaptured(pic.uri);
+    } catch (e) {
+      Alert.alert('사진을 찍지 못했어요', String((e as Error)?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.camRoot, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 20 }]}>
+      <View style={styles.camHeader}>
+        <TouchableOpacity onPress={onClose} hitSlop={8}>
+          <Text style={styles.camClose}>닫기</Text>
+        </TouchableOpacity>
+        <Text style={styles.camTitle}>기준 사진</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <View style={styles.camBox}>
+        {perm?.granted ? (
+          <CameraView ref={cam} style={StyleSheet.absoluteFill} facing="back" />
+        ) : perm && !perm.canAskAgain ? (
+          <TouchableOpacity onPress={() => Linking.openSettings()}>
+            <Text style={styles.camHint}>설정에서 카메라 권한을 켜 주세요</Text>
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.camHint}>카메라 권한을 확인하는 중…</Text>
+        )}
+      </View>
+      <Text style={styles.camHint}>특징이 잘 보이는 곳을 밝게 찍을수록 아침에 잘 맞아요</Text>
+      <TouchableOpacity
+        style={[styles.shutter, busy && { opacity: 0.5 }]}
+        onPress={shoot}
+        disabled={busy || !perm?.granted}
+        accessibilityLabel="기준 사진 촬영"
+      >
+        <View style={styles.shutterInner} />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -453,9 +560,10 @@ const styles = StyleSheet.create({
   dayOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   dayTextOn: { color: colors.white },
-  missionGrid: { flexDirection: 'row', gap: 10 },
+  missionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   missionBtn: {
-    flex: 1,
+    width: '31%',
+    flexGrow: 1,
     alignItems: 'center',
     gap: 6,
     paddingVertical: 14,
@@ -467,6 +575,28 @@ const styles = StyleSheet.create({
   missionText: { fontSize: 13, fontWeight: '600', color: colors.inkSub },
   missionTextOn: { color: colors.primary },
   segment: { flexDirection: 'row', gap: 8 },
+  photoSetup: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: colors.primaryFaint,
+  },
+  photoThumb: { width: 72, height: 72, borderRadius: 12 },
+  photoEmpty: { backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  photoText: { fontSize: 13, lineHeight: 19, color: colors.ink },
+  photoBtn: { alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  photoBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
+  camRoot: { backgroundColor: '#000', paddingHorizontal: 16, gap: 16, alignItems: 'center' },
+  camHeader: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  camClose: { color: '#fff', fontSize: 16 },
+  camTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  camBox: { alignSelf: 'stretch', flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' },
+  camHint: { color: '#CBD5E1', fontSize: 13, textAlign: 'center' },
+  shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#fff' },
   segBtn: {
     flex: 1,
     paddingVertical: 11,

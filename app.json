@@ -58,7 +58,15 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "./plugins/withMediaWriteOnly"
+      "./plugins/withMediaWriteOnly",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "알람 사진 미션에서 미리 등록한 장소를 찍어 알람을 끌 때 사용해요.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "splash": {
       "image": "./assets/splash-icon.png",
