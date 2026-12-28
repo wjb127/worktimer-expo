@@ -1,11 +1,17 @@
 {
   "platforms": [
-    "apple"
+    "apple",
+    "android"
   ],
   "apple": {
     "modules": [
       "FilltimeActivityModule",
       "FilltimeAlarmModule"
+    ]
+  },
+  "android": {
+    "modules": [
+      "kr.codeatlas.filltime.alarm.FilltimeAlarmModule"
     ]
   }
 }

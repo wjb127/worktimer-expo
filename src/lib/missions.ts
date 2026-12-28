@@ -103,8 +103,11 @@ export function nextShake(
 // 사진 — Vision 특징 거리 기준(작을수록 비슷). 난이도가 높을수록 더 비슷해야 한다.
 // 실기기에서 같은 장소 0.3~0.6, 다른 장소 0.8 이상을 가정한 시작값 — 실측 후 조정.
 export const PHOTO_MAX_DISTANCE: Record<1 | 2 | 3, number> = { 1: 0.75, 2: 0.65, 3: 0.55 };
+// Android 는 색 분포 + 밝기 구조(ImageCompare.kt) — 같은 장소 0.15~0.35, 다른 장소 0.45 이상 가정. 실측 후 조정.
+export const PHOTO_MAX_DISTANCE_ANDROID: Record<1 | 2 | 3, number> = { 1: 0.42, 2: 0.37, 3: 0.32 };
 
-export function photoMatches(distance: number, level: number): boolean {
+export function photoMatches(distance: number, level: number, platform: 'ios' | 'android' = 'ios'): boolean {
   if (distance < 0) return false;
-  return distance <= PHOTO_MAX_DISTANCE[(Math.max(1, Math.min(3, level)) as 1 | 2 | 3)];
+  const table = platform === 'android' ? PHOTO_MAX_DISTANCE_ANDROID : PHOTO_MAX_DISTANCE;
+  return distance <= table[(Math.max(1, Math.min(3, level)) as 1 | 2 | 3)];
 }

@@ -29,6 +29,8 @@ import {
   MissionType,
   WEEKDAY_SHORT,
   alarmSupport,
+  needsFullScreenPermission,
+  openFullScreenSettings,
   deleteAlarm,
   describeRepeat,
   describeUntil,
@@ -56,10 +58,12 @@ export default function AlarmScreen() {
   const [isNew, setIsNew] = useState(false);
   const [, setTick] = useState(0);
   const support = alarmSupport();
+  const [fullScreenOff, setFullScreenOff] = useState(false);
 
   const refresh = useCallback(async () => {
     const list = await loadAlarms();
     setAlarms(await reconcileAlarms(list));
+    setFullScreenOff(needsFullScreenPermission());
   }, []);
 
   useFocusEffect(
@@ -79,7 +83,9 @@ export default function AlarmScreen() {
     if (!ok) {
       Alert.alert(
         '알람 권한이 꺼져 있어요',
-        '설정 > 필타임 > 알람을 켜야 알람이 울려요.',
+        Platform.OS === 'android'
+          ? '설정에서 필타임의 알림과 알람·리마인더를 허용해야 알람이 울려요.'
+          : '설정 > 필타임 > 알람을 켜야 알람이 울려요.',
         [
           { text: '닫기', style: 'cancel' },
           { text: '설정 열기', onPress: () => Linking.openSettings() },
@@ -156,9 +162,24 @@ export default function AlarmScreen() {
             <Text style={styles.noticeText}>
               {support === 'needs-ios26'
                 ? '알람은 iOS 26 이상에서 쓸 수 있어요. 설정 > 일반 > 소프트웨어 업데이트에서 업데이트해 주세요.'
-                : 'Android 알람은 곧 지원할 예정이에요.'}
+                : '이 버전에서는 알람을 쓸 수 없어요. 앱을 최신 버전으로 업데이트해 주세요.'}
             </Text>
           </View>
+        )}
+
+        {support === 'supported' && fullScreenOff && (
+          <TouchableOpacity
+            style={styles.notice}
+            onPress={() => {
+              openFullScreenSettings();
+            }}
+            accessibilityLabel="전체 화면 알람 권한 켜기"
+          >
+            <Ionicons name="phone-portrait-outline" size={20} color={colors.primaryDark} />
+            <Text style={styles.noticeText}>
+              잠금화면에 알람 화면이 뜨게 하려면 '전체 화면 알림'을 허용해 주세요. 눌러서 설정 열기
+            </Text>
+          </TouchableOpacity>
         )}
 
         {alarms.length === 0 ? (

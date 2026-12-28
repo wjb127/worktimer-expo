@@ -119,5 +119,8 @@ describe('사진 미션', () => {
     expect(photoMatches(0.7, 1)).toBe(true);
     expect(photoMatches(0.7, 3)).toBe(false);
     expect(photoMatches(-1, 1)).toBe(false);
+    // Android 는 눈금이 달라 더 빡빡하다
+    expect(photoMatches(0.4, 1, 'android')).toBe(true);
+    expect(photoMatches(0.5, 1, 'android')).toBe(false);
   });
 });

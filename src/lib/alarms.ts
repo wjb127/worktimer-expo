@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { FilltimeAlarm } from '../../modules/filltime-activity';
 import { deleteReferencePhoto } from './alarmPhotos';
 
-// 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit).
+// 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit · Android AlarmManager).
 // 서버에는 올리지 않는다(알람은 기기마다 다르게 쓰는 게 자연스럽고, 오프라인에서도 확실히 울려야 한다).
 
 export type MissionType = 'none' | 'math' | 'typing' | 'shake' | 'photo';
@@ -38,7 +38,8 @@ export type AlarmSupport = 'supported' | 'needs-ios26' | 'not-yet';
 
 export function alarmSupport(): AlarmSupport {
   if (Platform.OS === 'ios') return FilltimeAlarm?.isSupported() ? 'supported' : 'needs-ios26';
-  return 'not-yet'; // Android 는 다음 묶음
+  if (Platform.OS === 'android') return FilltimeAlarm ? 'supported' : 'not-yet';
+  return 'not-yet'; // 웹
 }
 
 export function uuid(): string {
@@ -183,10 +184,36 @@ export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
 
 export async function requestAlarmPermission(): Promise<boolean> {
   if (!FilltimeAlarm || alarmSupport() !== 'supported') return false;
+  if (Platform.OS === 'android') return requestAndroidAlarmPermission();
   const cur = FilltimeAlarm.authorizationStatus();
   if (cur === 'authorized') return true;
   if (cur === 'denied') return false;
   return (await FilltimeAlarm.requestAuthorization()) === 'authorized';
+}
+
+// Android — 알림 권한(13+)을 먼저 묻고, 정확한 알람이 막혀 있으면 설정 화면으로 보낸다.
+// USE_EXACT_ALARM 을 쓰므로 13+ 에서는 정확한 알람이 기본 허용이다.
+async function requestAndroidAlarmPermission(): Promise<boolean> {
+  if (!FilltimeAlarm) return false;
+  if (FilltimeAlarm.authorizationStatus() === 'authorized') return true;
+  try {
+    // 지연 로드 — 테스트 환경에서 네이티브 모듈을 끌어오지 않게
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications') as typeof import('expo-notifications');
+    await Notifications.requestPermissionsAsync();
+  } catch {
+    // 알림 권한 요청 실패 — 아래 상태로 판정
+  }
+  return (await FilltimeAlarm.requestAuthorization()) === 'authorized';
+}
+
+// Android 14+ — 잠금화면 위에 알람 화면을 띄우는 권한. 꺼져 있어도 소리·알림으로는 울린다.
+export function needsFullScreenPermission(): boolean {
+  return Platform.OS === 'android' && FilltimeAlarm?.canUseFullScreen?.() === false;
+}
+
+export function openFullScreenSettings(): void {
+  FilltimeAlarm?.openFullScreenSettings?.();
 }
 
 // 시험용 — 지금부터 N초 뒤 한 번 울린다 (설정 > 알람 시험)

@@ -1,0 +1,109 @@
+package kr.codeatlas.filltime.alarm
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
+
+class ScheduleOptions : Record {
+  @Field var id: String = ""
+  @Field var hour: Int = 7
+  @Field var minute: Int = 0
+  @Field var weekdays: List<Int> = emptyList()
+  @Field var label: String = ""
+  @Field var mission: String = "none"
+  @Field var level: Int = 1
+  @Field var snoozeMinutes: Int = 0
+  @Field var fireInSeconds: Double? = null
+}
+
+// JS 인터페이스는 iOS(FilltimeAlarmModule.swift)와 같다 — modules/filltime-activity/index.ts
+class FilltimeAlarmModule : Module() {
+  private val ctx: Context
+    get() = appContext.reactContext ?: throw IllegalStateException("no context")
+
+  private fun status(): String {
+    val notifOk = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    return if (notifOk && AlarmScheduler.canScheduleExact(ctx)) "authorized" else "notDetermined"
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("FilltimeAlarm")
+
+    Function("isSupported") { true }
+
+    Function("authorizationStatus") { status() }
+
+    // 알림 권한은 JS(expo-notifications)가 먼저 묻는다. 여기서는 정확한 알람 권한만 챙긴다.
+    AsyncFunction("requestAuthorization") {
+      if (!AlarmScheduler.canScheduleExact(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val i = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(i) } catch (_: Exception) {}
+      }
+      status()
+    }
+
+    // Android 14+ 에서 전체 화면 알람이 꺼져 있으면 설정을 연다(잠금화면 위에 알람 화면이 뜨게)
+    Function("canUseFullScreen") {
+      if (Build.VERSION.SDK_INT >= 34) NotificationManagerCompat.from(ctx).canUseFullScreenIntent() else true
+    }
+
+    Function("openFullScreenSettings") {
+      if (Build.VERSION.SDK_INT >= 34) {
+        val i = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}"))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { ctx.startActivity(i) } catch (_: Exception) {}
+      }
+    }
+
+    AsyncFunction("schedule") { o: ScheduleOptions ->
+      val id = o.id.uppercase()
+      AlarmScheduler.cancelChain(ctx, id)
+      val trigger = o.fireInSeconds?.let { System.currentTimeMillis() + (it * 1000).toLong() }
+        ?: AlarmScheduler.nextTrigger(o.hour, o.minute, o.weekdays)
+      val cfg = AlarmConfig(
+        id = id, hour = o.hour, minute = o.minute,
+        weekdays = if (o.fireInSeconds != null) emptyList() else o.weekdays,
+        label = o.label, mission = o.mission, level = o.level.coerceIn(1, 3),
+        snoozeMinutes = o.snoozeMinutes, rootId = id, kind = "main", triggerAt = trigger,
+      )
+      AlarmScheduler.arm(ctx, cfg)
+      id
+    }
+
+    Function("cancel") { id: String -> AlarmScheduler.cancelChain(ctx, id) }
+
+    Function("list") {
+      AlarmStore.all(ctx).map { mapOf("id" to it.id, "state" to "scheduled") }
+    }
+
+    Function("getPendingMission") { AlarmStore.pending(ctx)?.toMap() }
+
+    AsyncFunction("extendFollowUp") { seconds: Double ->
+      val p = AlarmStore.pending(ctx) ?: return@AsyncFunction null
+      val c = AlarmStore.config(ctx, p.followUpId) ?: return@AsyncFunction null
+      AlarmScheduler.arm(ctx, c.copy(triggerAt = System.currentTimeMillis() + (seconds * 1000).toLong()))
+      null
+    }
+
+    Function("completeMission") {
+      val p = AlarmStore.pending(ctx) ?: return@Function false
+      AlarmScheduler.disarm(ctx, p.followUpId)
+      AlarmStore.setPending(ctx, null)
+      // 재알람이 지금 울리고 있으면 멈춘다
+      if (AlarmService.ringing != null) {
+        ctx.startService(Intent(ctx, AlarmService::class.java).setAction(AlarmService.ACTION_SNOOZE_NONE))
+      }
+      true
+    }
+
+    AsyncFunction("compareImages") { a: String, b: String -> ImageCompare.distance(a, b) }
+  }
+}

@@ -331,7 +331,7 @@ function PhotoMission({
       const pic = await cam.current.takePictureAsync({ quality: 0.5, skipProcessing: false });
       const d = await FilltimeAlarm.compareImages(refFile.uri, pic.uri);
       track('alarm_photo_attempt', { level, distance: Math.round(d * 1000) / 1000 });
-      if (photoMatches(d, level)) {
+      if (photoMatches(d, level, Platform.OS === 'android' ? 'android' : 'ios')) {
         onSolved();
         return;
       }
