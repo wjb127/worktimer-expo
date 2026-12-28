@@ -18,6 +18,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('../../modules/filltime-activity', () => ({ FilltimeAlarm: null }));
 jest.mock('./alarmPhotos', () => ({ deleteReferencePhoto: jest.fn() }));
+jest.mock('./alarmFallback', () => ({}));
 
 const S = DEFAULT_POMODORO;
 

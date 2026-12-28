@@ -160,8 +160,8 @@ export default function AlarmScreen() {
           <View style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.primaryDark} />
             <Text style={styles.noticeText}>
-              {support === 'needs-ios26'
-                ? '알람은 iOS 26 이상에서 쓸 수 있어요. 설정 > 일반 > 소프트웨어 업데이트에서 업데이트해 주세요.'
+              {support === 'fallback'
+                ? 'iOS 26 미만에서는 알림으로 울려요. 무음 모드에서는 소리가 나지 않으니 벨소리를 켜 두세요. iOS 26으로 업데이트하면 시계 앱처럼 확실하게 울려요.'
                 : '이 버전에서는 알람을 쓸 수 없어요. 앱을 최신 버전으로 업데이트해 주세요.'}
             </Text>
           </View>
@@ -221,7 +221,7 @@ export default function AlarmScreen() {
               <Switch
                 value={a.enabled}
                 onValueChange={(v) => toggle(a, v)}
-                disabled={support !== 'supported'}
+                disabled={support === 'not-yet'}
                 trackColor={{ false: colors.line, true: colors.primary }}
                 thumbColor={colors.white}
               />
@@ -231,9 +231,9 @@ export default function AlarmScreen() {
       </ScrollView>
 
       <TouchableOpacity
-        style={[styles.fab, support !== 'supported' && { opacity: 0.4 }]}
+        style={[styles.fab, support === 'not-yet' && { opacity: 0.4 }]}
         onPress={openNew}
-        disabled={support !== 'supported'}
+        disabled={support === 'not-yet'}
         accessibilityLabel="알람 추가"
       >
         <Ionicons name="add" size={32} color={colors.white} />
@@ -384,10 +384,12 @@ function AlarmEditor({
                   ))}
                 </View>
                 <Text style={styles.hint}>
-                  알람 화면에서 끄기를 누르면 1분 뒤 다시 울려요. 미션을 끝내야 완전히 꺼져요.
+                  {alarmSupport() === 'fallback'
+                    ? '알림이 1분 간격으로 3번 울려요. 알림을 눌러 미션을 끝내 주세요.'
+                    : '알람 화면에서 끄기를 누르면 1분 뒤 다시 울려요. 미션을 끝내야 완전히 꺼져요.'}
                 </Text>
               </>
-            ) : (
+            ) : alarmSupport() === 'fallback' ? null : (
               <>
                 <Text style={styles.label}>다시 알림</Text>
                 <View style={styles.segment}>

@@ -16,6 +16,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('../../modules/filltime-activity', () => ({ FilltimeAlarm: null }));
 jest.mock('./alarmPhotos', () => ({ deleteReferencePhoto: jest.fn() }));
+jest.mock('./alarmFallback', () => ({}));
 
 // 고정 난수 — 같은 입력이면 같은 문제
 function seq(...vals: number[]) {

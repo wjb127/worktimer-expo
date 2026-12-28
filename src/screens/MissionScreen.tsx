@@ -30,7 +30,14 @@ import {
   typingMatches,
 } from '../lib/missions';
 import { hasReferencePhoto, referencePhoto } from '../lib/alarmPhotos';
-import { MISSION_LABEL, MissionType } from '../lib/alarms';
+import { MISSION_LABEL, MissionType, alarmSupport } from '../lib/alarms';
+import * as Notifications from 'expo-notifications';
+import {
+  completeFallbackMission,
+  getFallbackPending,
+  pendingFromPresented,
+  acceptFallbackResponse,
+} from '../lib/alarmFallback';
 import { track } from '../lib/analytics';
 
 // 알람 미션 — 끝내기 전에는 닫을 수 없다.
@@ -45,15 +52,31 @@ const INK_SUB = '#94A3B8';
 export function MissionHost() {
   const [pending, setPending] = useState<FilltimePendingMission | null>(null);
 
-  const check = useCallback(() => {
-    const p = FilltimeAlarm?.getPendingMission() ?? null;
+  const check = useCallback(async () => {
+    let p = FilltimeAlarm?.getPendingMission() ?? null;
+    // iOS 26 미만 대체 알람 — 미션 대기는 JS 저장소에 있다
+    if (!p && alarmSupport() === 'fallback') {
+      p = await getFallbackPending();
+      if (!p && (await pendingFromPresented())) p = await getFallbackPending();
+    }
     setPending((prev) => (prev?.followUpId === p?.followUpId ? prev : p));
   }, []);
 
+  // 대체 알람 알림을 눌러 앱이 열린 경우(콜드스타트 포함)
   useEffect(() => {
-    check();
+    if (alarmSupport() !== 'fallback') return;
+    const onResponse = async (r: Notifications.NotificationResponse | null) => {
+      if (await acceptFallbackResponse(r)) void check();
+    };
+    Notifications.getLastNotificationResponseAsync().then(onResponse).catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => void onResponse(r));
+    return () => sub.remove();
+  }, [check]);
+
+  useEffect(() => {
+    void check();
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') check();
+      if (s === 'active') void check();
     });
     return () => sub.remove();
   }, [check]);
@@ -86,6 +109,7 @@ function MissionScreen({
 
   const solved = useCallback(() => {
     FilltimeAlarm?.completeMission();
+    void completeFallbackMission();
     track('alarm_mission_done', {
       mission: original,
       solvedWith: active,

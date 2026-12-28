@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { FilltimeAlarm } from '../../modules/filltime-activity';
 import { deleteReferencePhoto } from './alarmPhotos';
+import { cancelFallbackAlarm, listFallbackAlarmIds, scheduleFallbackAlarm } from './alarmFallback';
 
 // 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit · Android AlarmManager).
 // 서버에는 올리지 않는다(알람은 기기마다 다르게 쓰는 게 자연스럽고, 오프라인에서도 확실히 울려야 한다).
@@ -34,10 +35,11 @@ export const WEEKDAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
 
 const STORAGE_KEY = 'filltime.alarms.v1';
 
-export type AlarmSupport = 'supported' | 'needs-ios26' | 'not-yet';
+// supported: OS 알람(iOS AlarmKit · Android 알람 모듈) / fallback: iOS 26 미만 — 로컬 알림으로 대체
+export type AlarmSupport = 'supported' | 'fallback' | 'not-yet';
 
 export function alarmSupport(): AlarmSupport {
-  if (Platform.OS === 'ios') return FilltimeAlarm?.isSupported() ? 'supported' : 'needs-ios26';
+  if (Platform.OS === 'ios') return FilltimeAlarm?.isSupported() ? 'supported' : 'fallback';
   if (Platform.OS === 'android') return FilltimeAlarm ? 'supported' : 'not-yet';
   return 'not-yet'; // 웹
 }
@@ -121,6 +123,11 @@ async function persist(list: AlarmItem[]): Promise<void> {
 }
 
 async function applyToOS(a: AlarmItem): Promise<void> {
+  if (alarmSupport() === 'fallback') {
+    if (a.enabled) await scheduleFallbackAlarm(a);
+    else await cancelFallbackAlarm(a.id);
+    return;
+  }
   if (!FilltimeAlarm || alarmSupport() !== 'supported') return;
   if (!a.enabled) {
     FilltimeAlarm.cancel(a.id);
@@ -148,6 +155,7 @@ export async function saveAlarm(list: AlarmItem[], a: AlarmItem): Promise<AlarmI
 
 export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmItem[]> {
   FilltimeAlarm?.cancel(id);
+  if (alarmSupport() === 'fallback') await cancelFallbackAlarm(id).catch(() => {});
   deleteReferencePhoto(id);
   const next = list.filter((x) => x.id !== id);
   await persist(next);
@@ -157,8 +165,12 @@ export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmI
 // 앱 시작 시 — 켜져 있는데 OS 에 없는 알람(재설치·한 번 알람이 울린 뒤 등)을 맞춘다.
 // 한 번 알람이 이미 울려서 OS 에서 사라졌으면 꺼짐으로 바꾼다.
 export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
-  if (!FilltimeAlarm || alarmSupport() !== 'supported') return list;
-  const inOS = new Set(FilltimeAlarm.list().map((x) => x.id.toUpperCase()));
+  const support = alarmSupport();
+  if (support === 'not-yet' || (support === 'supported' && !FilltimeAlarm)) return list;
+  const inOS =
+    support === 'fallback'
+      ? await listFallbackAlarmIds().catch(() => new Set<string>())
+      : new Set(FilltimeAlarm!.list().map((x) => x.id.toUpperCase()));
   let changed = false;
   const next: AlarmItem[] = [];
   for (const a of list) {
@@ -183,12 +195,21 @@ export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
 }
 
 export async function requestAlarmPermission(): Promise<boolean> {
+  if (alarmSupport() === 'fallback') return requestNotificationPermission();
   if (!FilltimeAlarm || alarmSupport() !== 'supported') return false;
   if (Platform.OS === 'android') return requestAndroidAlarmPermission();
   const cur = FilltimeAlarm.authorizationStatus();
   if (cur === 'authorized') return true;
   if (cur === 'denied') return false;
   return (await FilltimeAlarm.requestAuthorization()) === 'authorized';
+}
+
+async function requestNotificationPermission(): Promise<boolean> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Notifications = require('expo-notifications') as typeof import('expo-notifications');
+  const cur = await Notifications.getPermissionsAsync();
+  if (cur.granted) return true;
+  return (await Notifications.requestPermissionsAsync()).granted;
 }
 
 // Android — 알림 권한(13+)을 먼저 묻고, 정확한 알람이 막혀 있으면 설정 화면으로 보낸다.
@@ -218,6 +239,13 @@ export function openFullScreenSettings(): void {
 
 // 시험용 — 지금부터 N초 뒤 한 번 울린다 (설정 > 알람 시험)
 export async function scheduleTestAlarm(seconds: number, mission: MissionType): Promise<void> {
+  if (alarmSupport() === 'fallback') {
+    await scheduleFallbackAlarm(
+      { id: uuid(), hour: 0, minute: 0, weekdays: [], label: '필타임 알람 시험', mission, level: 1 },
+      seconds,
+    );
+    return;
+  }
   if (!FilltimeAlarm || alarmSupport() !== 'supported') throw new Error('unsupported');
   await FilltimeAlarm.schedule({
     id: uuid(),
