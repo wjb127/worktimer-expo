@@ -45,7 +45,9 @@ export type AnalyticsEvent =
   | 'guest_linked'
   | 'guest_switched_account'
   | 'guest_auto_start'
-  | 'onboarding_login';
+  | 'onboarding_login'
+  | 'ad_free_purchase_start'
+  | 'ad_free_purchase_result';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 

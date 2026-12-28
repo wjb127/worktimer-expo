@@ -35,6 +35,8 @@ import {
   WeekDay,
 } from '../lib/notifications';
 import { useAuth } from '../lib/auth/AuthContext';
+import AdBanner from '../components/AdBanner';
+import AdFreeSection from '../components/AdFreeSection';
 import { track } from '../lib/analytics';
 import { LinkProvider, linkGuest, linkProviders, signInWithCredential } from '../lib/auth/link';
 import { apiFetch } from '../lib/api/client';
@@ -538,7 +540,7 @@ export default function SettingsScreen() {
   const goalForDisplay = goalSeconds ?? me?.settings.dailyGoalSeconds ?? 0;
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
     <ScrollView style={styles.container}>
       {/* ── 프로필 섹션 (1차) ── */}
       <View style={styles.profileWrap}>
@@ -996,6 +998,8 @@ export default function SettingsScreen() {
 
 
 
+      <AdFreeSection />
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>정보</Text>
         <View style={styles.settingItem}>
@@ -1158,8 +1162,9 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
     </ScrollView>
+    <AdBanner />
     <ShareCardModal request={shareReq} onClose={() => setShareReq(null)} />
-    </>
+    </View>
   );
 }
 

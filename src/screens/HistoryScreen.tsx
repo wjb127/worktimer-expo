@@ -3,12 +3,15 @@ import CalendarView from './history/CalendarView';
 import HeatmapView from './history/HeatmapView';
 import BestView from './history/BestView';
 import StatsScreen from './StatsScreen';
+import { View } from 'react-native';
+import AdBanner from '../components/AdBanner';
 import { colors } from '../theme/colors';
 
 const TopTab = createMaterialTopTabNavigator();
 
 export default function HistoryScreen() {
   return (
+    <View style={{ flex: 1 }}>
     <TopTab.Navigator
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
@@ -34,5 +37,7 @@ export default function HistoryScreen() {
       <TopTab.Screen name="베스트" component={BestView} />
       <TopTab.Screen name="통계" component={StatsScreen} />
     </TopTab.Navigator>
+    <AdBanner />
+    </View>
   );
 }

@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import Purchases, {
   INTRO_ELIGIBILITY_STATUS,
   LOG_LEVEL,
+  PRODUCT_CATEGORY,
 } from 'react-native-purchases';
 import type {
   CustomerInfo,
@@ -15,6 +16,9 @@ import type {
 
 // entitlement 식별자 — RevenueCat 대시보드에서 동일하게 생성할 것.
 export const PREMIUM_ENTITLEMENT = 'premium';
+// 광고 제거 1회 구매(비소모성) — 스토어 상품 ID 와 RevenueCat entitlement 를 같은 이름으로 만든다.
+export const AD_FREE_ENTITLEMENT = 'ad_free';
+export const AD_FREE_PRODUCT_ID = 'filltime_remove_ads';
 
 let initialized = false; // initPurchases 멱등 보장
 let disabled = false; // 키 없음/초기화 실패 → 완전 no-op
@@ -181,6 +185,61 @@ export async function purchasePremium(): Promise<PurchaseOutcome> {
     const pkg = offering?.availablePackages?.[0];
     if (!pkg) return 'error';
     return purchasePremiumPackage(pkg);
+  } catch {
+    return 'error';
+  }
+}
+
+// ── 광고 제거(1회 구매) ──
+
+function hasActiveAdFree(info: CustomerInfo): boolean {
+  // 예전 프리미엄 구독자도 광고 없이 쓴다
+  return (
+    typeof info.entitlements.active[AD_FREE_ENTITLEMENT] !== 'undefined' ||
+    typeof info.entitlements.active[PREMIUM_ENTITLEMENT] !== 'undefined'
+  );
+}
+
+// null = 확인 못 함(키 없음·네트워크 실패) — 호출부가 캐시를 그대로 쓴다
+export async function hasAdFree(): Promise<boolean | null> {
+  if (!isReady()) return false;
+  try {
+    return hasActiveAdFree(await Purchases.getCustomerInfo());
+  } catch {
+    return null;
+  }
+}
+
+export interface AdFreeProduct {
+  priceString: string;
+}
+
+export async function getAdFreeProduct(): Promise<AdFreeProduct | null> {
+  if (!isReady()) return null;
+  try {
+    const [p] = await Purchases.getProducts([AD_FREE_PRODUCT_ID], PRODUCT_CATEGORY.NON_SUBSCRIPTION);
+    return p ? { priceString: p.priceString } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function purchaseAdFree(): Promise<PurchaseOutcome> {
+  if (!isReady()) return 'error';
+  try {
+    const [p] = await Purchases.getProducts([AD_FREE_PRODUCT_ID], PRODUCT_CATEGORY.NON_SUBSCRIPTION);
+    if (!p) return 'error';
+    const { customerInfo } = await Purchases.purchaseStoreProduct(p);
+    return hasActiveAdFree(customerInfo) ? 'success' : 'error';
+  } catch (e) {
+    return isUserCancelled(e) ? 'cancelled' : 'error';
+  }
+}
+
+export async function restoreAdFree(): Promise<RestoreOutcome> {
+  if (!isReady()) return 'error';
+  try {
+    return hasActiveAdFree(await Purchases.restorePurchases()) ? 'success' : 'none';
   } catch {
     return 'error';
   }
