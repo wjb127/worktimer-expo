@@ -120,6 +120,25 @@ enum FTAlarmEngine {
     _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
   }
 
+  // 카운트다운 타이머 — 메타의 mission 을 "timer" 로 둬서 잠금화면 위젯이 타이머 문구를 쓴다.
+  // 일시정지 버튼은 두지 않는다(일시정지는 앱에서만 — 앱이 상태의 원본).
+  static func startTimer(id: UUID, seconds: Double, label: String) async throws {
+    let title = LocalizedStringResource(String.LocalizationValue(label.isEmpty ? "타이머" : label))
+    let alert = makeAlert(title: title, secondary: nil, behavior: nil)
+    let attributes = AlarmAttributes<FilltimeAlarmMeta>(
+      presentation: AlarmPresentation(alert: alert, countdown: AlarmPresentation.Countdown(title: "타이머")),
+      metadata: FilltimeAlarmMeta(mission: "timer"),
+      tintColor: brand
+    )
+    let config = AlarmManager.AlarmConfiguration<FilltimeAlarmMeta>.timer(
+      duration: max(1, seconds),
+      attributes: attributes,
+      stopIntent: FilltimeAlarmStopIntent(alarmId: id.uuidString),
+      sound: .default
+    )
+    _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
+  }
+
   private static func makeAlert(
     title: LocalizedStringResource,
     secondary: AlarmButton?,
@@ -245,6 +264,17 @@ public class FilltimeAlarmModule: Module {
         }
         try await FTAlarmEngine.schedule(id: id, cfg: cfg, schedule: schedule)
         return opts.id
+      }
+      #endif
+      throw Exception(name: "Unsupported", description: "iOS 26 이상에서만 지원해요")
+    }
+
+    AsyncFunction("startTimer") { (id: String, seconds: Double, label: String) async throws -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        guard let uuid = UUID(uuidString: id) else { throw Exception(name: "BadId", description: "타이머 id 가 UUID 가 아니에요") }
+        try await FTAlarmEngine.startTimer(id: uuid, seconds: seconds, label: label)
+        return id
       }
       #endif
       throw Exception(name: "Unsupported", description: "iOS 26 이상에서만 지원해요")

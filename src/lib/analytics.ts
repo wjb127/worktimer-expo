@@ -35,7 +35,13 @@ export type AnalyticsEvent =
   | 'alarm_mission_open'
   | 'alarm_mission_done'
   | 'alarm_mission_fallback'
-  | 'alarm_photo_attempt';
+  | 'alarm_photo_attempt'
+  | 'pomodoro_focus_start'
+  | 'pomodoro_focus_done'
+  | 'pomodoro_stop'
+  | 'countdown_start'
+  | 'countdown_done'
+  | 'countdown_cancel';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 

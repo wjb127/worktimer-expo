@@ -5,6 +5,8 @@ import {
   View,
   TouchableOpacity,
   ActivityIndicator,
+  ScrollView,
+  useWindowDimensions,
   Alert,
   AppState,
 } from 'react-native';
@@ -45,6 +47,20 @@ import { track } from '../lib/analytics';
 import { captureException } from '../lib/errorTracking';
 import { maybeRequestReview } from '../lib/reviewPrompt';
 import { elapsedSecondsSince, elapsedSecondsToday } from '../lib/timerElapsed';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import PomodoroPanel from '../components/timer/PomodoroPanel';
+import CountdownPanel from '../components/timer/CountdownPanel';
+import { loadPomodoroState } from '../lib/pomodoro';
+import { loadCountdown } from '../lib/countdown';
+
+// 타이머 화면 모드 — 업무(스톱워치·기록) / 뽀모도로(집중은 기록) / 타이머(카운트다운, 기록 안 함)
+type TimerMode = 'work' | 'pomodoro' | 'countdown';
+const MODE_KEY = 'filltime.timerMode.v1';
+const MODES: { key: TimerMode; label: string }[] = [
+  { key: 'work', label: '업무' },
+  { key: 'pomodoro', label: '뽀모도로' },
+  { key: 'countdown', label: '타이머' },
+];
 
 const formatTime = (seconds: number): string => {
   const hrs = Math.floor(seconds / 3600);
@@ -67,6 +83,11 @@ const formatDate = (): string => {
 
 export default function TimerScreen() {
   const [isRunning, setIsRunning] = useState(false);
+  const [mode, setMode] = useState<TimerMode>('work');
+  // 짧은 화면(SE 등) — 세로 여백을 줄여 모드 선택 아래에 한 화면으로 들어오게
+  const compact = useWindowDimensions().height < 760;
+  const [pomoRunning, setPomoRunning] = useState(false);
+  const [countdownRunning, setCountdownRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [todayTotal, setTodayTotal] = useState(0);
   const [dailyGoalSeconds, setDailyGoalSeconds] = useState<number | undefined>(undefined);
@@ -104,6 +125,31 @@ export default function TimerScreen() {
   useEffect(() => {
     currentSessionRef.current = currentSession;
   }, [currentSession]);
+
+  // 모드 복원 — 진행 중인 뽀모도로·타이머가 있으면 그 모드로 연다
+  useEffect(() => {
+    void (async () => {
+      const [pomo, cd, saved] = await Promise.all([
+        loadPomodoroState(),
+        loadCountdown(),
+        AsyncStorage.getItem(MODE_KEY).catch(() => null),
+      ]);
+      if (pomo) setMode('pomodoro');
+      else if (cd) setMode('countdown');
+      else if (saved === 'pomodoro' || saved === 'countdown' || saved === 'work') setMode(saved);
+    })();
+  }, []);
+
+  const anyRunning = isRunning || pomoRunning || countdownRunning;
+  const switchMode = (next: TimerMode) => {
+    if (next === mode) return;
+    if (anyRunning) {
+      Alert.alert('진행 중인 타이머가 있어요', '지금 타이머를 끝낸 뒤 다른 모드로 바꿀 수 있어요.');
+      return;
+    }
+    setMode(next);
+    void AsyncStorage.setItem(MODE_KEY, next).catch(() => {});
+  };
 
   // 백그라운드 작업 (알림, Live Activity) - fire and forget
   const runBackgroundTasks = (
@@ -330,9 +376,43 @@ export default function TimerScreen() {
   return (
     <View style={styles.container}>
       {/* 공지는 헤더 종 아이콘(AnnouncementBell)으로 이동 — 타이머 화면은 배너 공간 0 */}
-      <View style={styles.content}>
-      <Text style={styles.dateText}>{formatDate()}</Text>
-      <View style={styles.timerSection}>
+      <View style={styles.segment} accessibilityRole="tablist">
+        {MODES.map((m) => {
+          const on = m.key === mode;
+          return (
+            <TouchableOpacity
+              key={m.key}
+              style={[styles.segItem, on && styles.segItemOn]}
+              onPress={() => switchMode(m.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${m.label} 모드`}
+            >
+              <Text style={[styles.segText, on && styles.segTextOn]}>{m.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      {mode === 'pomodoro' && (
+        <ScrollView style={styles.panelScroll} contentContainerStyle={styles.panelContent}>
+          <PomodoroPanel
+            blockedByWork={isRunning && !pomoRunning}
+            onRunningChange={setPomoRunning}
+            onSessionChanged={() => void loadData(true)}
+          />
+        </ScrollView>
+      )}
+      {mode === 'countdown' && (
+        <ScrollView style={styles.panelScroll} contentContainerStyle={styles.panelContent}>
+          <CountdownPanel onRunningChange={setCountdownRunning} />
+        </ScrollView>
+      )}
+      <ScrollView
+        style={[styles.panelScroll, mode !== 'work' && styles.hidden]}
+        contentContainerStyle={styles.panelContent}
+      >
+      <Text style={[styles.dateText, compact && styles.compactGap]}>{formatDate()}</Text>
+      <View style={[styles.timerSection, compact && styles.compactGap]}>
         <View
           style={[styles.statusPill, isRunning ? styles.statusPillRunning : styles.statusPillIdle]}
         >
@@ -348,7 +428,7 @@ export default function TimerScreen() {
         <Text style={styles.timer}>{formatTime(elapsedSeconds)}</Text>
       </View>
 
-      <View style={styles.buttonContainer}>
+      <View style={[styles.buttonContainer, compact && styles.compactGap]}>
         {/* 프로그레스 링 (버튼과 함께 1.3배 확대) */}
         <Svg width={234} height={234} style={styles.progressRing}>
           {/* 배경 원 */}
@@ -397,7 +477,7 @@ export default function TimerScreen() {
           )}
         </Text>
       </View>
-      </View>
+      </ScrollView>
 
       {/* 세션 종료 후 업무 기록 모달 — 닫으면 마일스톤 체크 */}
       <SessionEndModal
@@ -442,6 +522,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
+  segment: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    marginTop: 16,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: colors.primaryFaint,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  segItem: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 10 },
+  segItemOn: { backgroundColor: colors.white, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  segText: { fontSize: 15, fontWeight: '600', color: colors.inkSub },
+  segTextOn: { color: colors.primaryDark },
+  hidden: { display: 'none' },
+  panelScroll: { flex: 1 },
+  compactGap: { marginBottom: 22 },
+  panelContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 20 },
   // 타이머 본문 — 전체 공간 중앙 정렬 (배너 슬롯 제거 → 완전 중앙)
   content: {
     flex: 1,

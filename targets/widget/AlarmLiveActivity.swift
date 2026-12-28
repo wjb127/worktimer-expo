@@ -49,14 +49,14 @@ struct FilltimeAlarmLiveActivity: Widget {
             HStack(spacing: 12) {
                 FilltimeMark(size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("다시 알림까지")
+                    Text(context.attributes.metadata?.mission == "timer" ? "타이머" : "다시 알림까지")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(FT.inkSub)
                     AlarmCountdownText(state: context.state, size: 34)
                         .foregroundStyle(FT.ink)
                 }
                 Spacer()
-                Image(systemName: "alarm.fill")
+                Image(systemName: context.attributes.metadata?.mission == "timer" ? "timer" : "alarm.fill")
                     .font(.system(size: 26))
                     .foregroundStyle(FT.brandLight)
             }
@@ -69,7 +69,7 @@ struct FilltimeAlarmLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         FilltimeMark(size: 20)
-                        Text("다시 알림")
+                        Text(context.attributes.metadata?.mission == "timer" ? "타이머" : "다시 알림")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(FT.ink)
                     }
@@ -81,13 +81,13 @@ struct FilltimeAlarmLiveActivity: Widget {
                         .padding(.trailing, 4)
                 }
             } compactLeading: {
-                Image(systemName: "alarm.fill").foregroundStyle(FT.brandLight)
+                Image(systemName: context.attributes.metadata?.mission == "timer" ? "timer" : "alarm.fill").foregroundStyle(FT.brandLight)
             } compactTrailing: {
                 AlarmCountdownText(state: context.state, size: 14)
                     .foregroundStyle(FT.brandLight)
                     .frame(maxWidth: 52)
             } minimal: {
-                Image(systemName: "alarm.fill").foregroundStyle(FT.brandLight)
+                Image(systemName: context.attributes.metadata?.mission == "timer" ? "timer" : "alarm.fill").foregroundStyle(FT.brandLight)
             }
             .keylineTint(FT.brand)
         }

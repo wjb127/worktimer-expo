@@ -50,6 +50,11 @@ export interface FilltimeAlarmNative {
   extendFollowUp(seconds: number): Promise<void>;
   completeMission(): boolean;
   compareImages(a: string, b: string): Promise<number>; // 거리, 실패 -1
+  // iOS 26+ 전용 — AlarmKit 카운트다운 타이머(잠금화면 카운트다운, 끝나면 알람처럼 울림)
+  startTimer?(id: string, seconds: number, label: string): Promise<string>;
+  // Android 전용 — Android 14+ 전체 화면 알람 허용 여부와 설정 열기
+  canUseFullScreen?(): boolean;
+  openFullScreenSettings?(): void;
 }
 
 export const FilltimeAlarm = requireOptionalNativeModule<FilltimeAlarmNative>('FilltimeAlarm');
