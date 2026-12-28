@@ -67,10 +67,15 @@ object AlarmScheduler {
     AlarmStore.remove(ctx, id)
   }
 
-  // 알람 삭제·끄기 — 다시 알림·미션 재알람까지 같이 끈다(지운 알람이 계속 울리지 않게)
-  fun cancelChain(ctx: Context, id: String) {
+  // 예약만 다시 걸 때(수정·저장) — 진행 중인 미션 재알람은 그대로 둔다(라벨만 바꿔도 미션을 빠져나가면 안 된다)
+  fun cancelSchedule(ctx: Context, id: String) {
     disarm(ctx, id)
     disarm(ctx, snoozeId(id))
+  }
+
+  // 알람 삭제·끄기 — 다시 알림·미션 재알람까지 같이 끈다(지운 알람이 계속 울리지 않게)
+  fun cancelChain(ctx: Context, id: String) {
+    cancelSchedule(ctx, id)
     AlarmStore.pendingFor(ctx, id)?.let {
       disarm(ctx, it.followUpId)
       AlarmStore.clearPending(ctx, it.rootId)

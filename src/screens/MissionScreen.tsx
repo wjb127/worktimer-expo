@@ -39,6 +39,7 @@ import {
   pendingFromPresented,
   acceptFallbackResponse,
   setFallbackPending,
+  notificationMs,
 } from '../lib/alarmFallback';
 import { track } from '../lib/analytics';
 
@@ -74,8 +75,9 @@ export function MissionHost() {
     const sub = Notifications.addNotificationResponseReceivedListener((r) => void onResponse(r));
     // 앱을 켜 둔 채 알람이 울린 경우 — 배너만 뜨고 누르지 않을 수 있으니 바로 미션을 띄운다
     const recv = Notifications.addNotificationReceivedListener((n) => {
-      const key = `${n.request.identifier}@${n.date}`;
-      void setFallbackPending(n.request.content.data as Record<string, unknown>, n.date, key).then((ok) => {
+      const at = notificationMs(n.date);
+      const key = `${n.request.identifier}@${at}`;
+      void setFallbackPending(n.request.content.data as Record<string, unknown>, at, key).then((ok) => {
         if (ok) void check();
       });
     });
@@ -141,14 +143,14 @@ function MissionScreen({
 
   // 미션을 보는 동안 재알람을 계속 뒤로 민다
   useEffect(() => {
-    void FilltimeAlarm?.extendFollowUp(EXTEND_SEC);
-    const t = setInterval(() => void FilltimeAlarm?.extendFollowUp(EXTEND_SEC), 60_000);
+    void FilltimeAlarm?.extendFollowUp(EXTEND_SEC, pending.rootId);
+    const t = setInterval(() => void FilltimeAlarm?.extendFollowUp(EXTEND_SEC, pending.rootId), 60_000);
     track('alarm_mission_open', { mission: original, level: pending.level });
     return () => clearInterval(t);
-  }, [original, pending.level]);
+  }, [original, pending.level, pending.rootId]);
 
   const solved = useCallback(() => {
-    FilltimeAlarm?.completeMission();
+    FilltimeAlarm?.completeMission(pending.rootId);
     void completeFallbackMission();
     track('alarm_mission_done', {
       mission: original,
@@ -157,7 +159,7 @@ function MissionScreen({
       seconds: Math.round((Date.now() - startedAt.current) / 1000),
     });
     setFinished(true);
-  }, [original, active, pending.level]);
+  }, [original, active, pending.level, pending.rootId]);
 
   const fallback = useCallback(
     (reason: string) => {

@@ -8,6 +8,11 @@ import type { FilltimePendingMission } from '../../modules/filltime-activity';
 // 알림을 누르면 앱이 열리고 미션 화면이 뜬다(미션 대기는 JS 저장소에 둔다).
 
 const PREFIX = 'ftalarm:';
+
+// expo-notifications 의 알림 date 는 iOS 에선 초, Android 에선 ms 다 → ms 로 맞춘다
+export function notificationMs(d: number): number {
+  return d < 1e12 ? d * 1000 : d;
+}
 const PENDING_KEY = 'filltime.alarm.fallbackPending.v1';
 const HANDLED_KEY = 'filltime.alarm.fallbackHandled.v1';
 // 미션을 끝낸 뒤 이 시간 안에 같은 알람이 연달아 울린 건(1·2분 뒤 알림) 미션으로 다시 띄우지 않는다
@@ -141,7 +146,7 @@ export async function refillFallbackBursts(a: FallbackAlarmInput, now: number = 
   const h = await readHandled();
   const ID = a.id.toUpperCase();
   const bases = nextOccurrences(a, now, BURST_OCCURRENCES).filter(
-    (b) => !(h.doneAlarmId === ID && h.doneAt >= b),
+    (b) => !((h.done?.[ID] ?? 0) >= b),
   );
   const want = new Map<string, number>();
   for (const b of bases) for (const k of BURST_MINUTES) want.set(burstId(a.id, b, k), b + k * 60_000);
@@ -158,6 +163,7 @@ export async function refillFallbackBursts(a: FallbackAlarmInput, now: number = 
     if (have.has(id) || at <= now) continue;
     await Notifications.scheduleNotificationAsync({ identifier: id, content: contentFor(a), trigger: { type: T.DATE, date: new Date(at) } });
   }
+  await keepWithinIosLimit().catch(() => {});
 }
 
 export async function scheduleFallbackAlarm(a: FallbackAlarmInput, fireInSeconds?: number): Promise<void> {
@@ -230,18 +236,21 @@ interface StoredPending extends FilltimePendingMission {
 
 interface Handled {
   key: string | null; // 마지막으로 처리한 알림(id+시각) — 콜드스타트 응답을 두 번 처리하지 않게
-  doneAlarmId: string | null;
-  doneAt: number;
+  done: Record<string, number>; // 알람 id → 미션을 끝낸 시각(알람마다 따로 — 다른 알람 완료가 덮어쓰지 않게)
 }
 
 async function readHandled(): Promise<Handled> {
   try {
     const raw = await AsyncStorage.getItem(HANDLED_KEY);
-    if (raw) return JSON.parse(raw) as Handled;
+    if (raw) {
+      const o = JSON.parse(raw) as Handled & { doneAlarmId?: string | null; doneAt?: number };
+      const done = o.done ?? (o.doneAlarmId ? { [o.doneAlarmId]: o.doneAt ?? 0 } : {});
+      return { key: o.key ?? null, done };
+    }
   } catch {
     // 무시
   }
-  return { key: null, doneAlarmId: null, doneAt: 0 };
+  return { key: null, done: {} };
 }
 
 // firedAt: 알림이 울린 시각(ms), key: 알림 id+시각(같은 응답 중복 처리 방지)
@@ -258,7 +267,7 @@ export async function setFallbackPending(
   const h = await readHandled();
   if (key && h.key === key) return false;
   const alarmId = String(data.alarmId ?? '');
-  if (h.doneAlarmId === alarmId && firedAt - h.doneAt < QUIET_AFTER_DONE_MS) return false;
+  if (firedAt - (h.done[alarmId] ?? 0) < QUIET_AFTER_DONE_MS) return false;
   if (key) await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify({ ...h, key }));
   const p: StoredPending = {
     rootId: String(data.alarmId ?? ''),
@@ -293,7 +302,10 @@ export async function completeFallbackMission(): Promise<void> {
   const cur = await getFallbackPending();
   if (cur) {
     const h = await readHandled();
-    await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify({ ...h, doneAlarmId: cur.rootId, doneAt: Date.now() }));
+    // 하루 넘은 기록은 버린다(쌓이지 않게)
+    const done = Object.fromEntries(Object.entries(h.done).filter(([, t]) => Date.now() - t < 86_400_000));
+    done[cur.rootId.toUpperCase()] = Date.now();
+    await AsyncStorage.setItem(HANDLED_KEY, JSON.stringify({ key: h.key, done }));
     // 이번 회차(이미 울리기 시작한 것)의 +1·+2분 울림을 취소한다 — 미션을 끝냈으면 더 울리면 안 된다
     try {
       const now = Date.now();
@@ -330,13 +342,13 @@ export async function pendingFromPresented(): Promise<boolean> {
     const presented = await Notifications.getPresentedNotificationsAsync();
     const recent = presented
       .filter((n) => n.request.identifier.startsWith(PREFIX))
-      .filter((n) => Date.now() - n.date < PENDING_TTL_MS)
-      .sort((a, b) => b.date - a.date)[0];
+      .filter((n) => Date.now() - notificationMs(n.date) < PENDING_TTL_MS)
+      .sort((a, b) => notificationMs(b.date) - notificationMs(a.date))[0];
     if (!recent) return false;
     return setFallbackPending(
       recent.request.content.data as Record<string, unknown>,
-      recent.date,
-      `${recent.request.identifier}@${recent.date}`,
+      notificationMs(recent.date),
+      `${recent.request.identifier}@${notificationMs(recent.date)}`,
     );
   } catch {
     return false;
@@ -349,7 +361,7 @@ export async function acceptFallbackResponse(r: Notifications.NotificationRespon
   const n = r.notification;
   return setFallbackPending(
     n.request.content.data as Record<string, unknown>,
-    n.date,
-    `${n.request.identifier}@${n.date}`,
+    notificationMs(n.date),
+    `${n.request.identifier}@${notificationMs(n.date)}`,
   );
 }

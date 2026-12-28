@@ -19,7 +19,8 @@ import AlarmKit
 
 private let ftAppGroup = "group.kr.codeatlas.worktimer"
 private let ftConfigPrefix = "ftAlarm.cfg:"
-private let ftPendingKey = "ftAlarm.pendingMission"
+private let ftPendingKey = "ftAlarm.pendingMission" // 예전 단일 슬롯(읽기만, 옮긴 뒤 지운다)
+private let ftPendingsKey = "ftAlarm.pendingMissions" // 알람 사슬(rootId)마다 하나
 
 // ⚠️ targets/widget/AlarmLiveActivity.swift 의 FilltimeAlarmMeta 와 이름·필드가 같아야 한다.
 #if canImport(AlarmKit)
@@ -61,18 +62,49 @@ enum FTAlarmStore {
   }
   static func remove(_ id: String) { defaults.removeObject(forKey: ftConfigPrefix + id) }
 
-  static var pending: FTPending? {
-    get {
-      guard let data = defaults.data(forKey: ftPendingKey) else { return nil }
-      return try? JSONDecoder().decode(FTPending.self, from: data)
+  // 미션 대기 — 알람 사슬마다 하나. 인텐트·모듈이 동시에 고칠 수 있어 잠금으로 묶는다.
+  private static let lock = NSLock()
+
+  private static func readAll() -> [FTPending] {
+    var list: [FTPending] = []
+    if let data = defaults.data(forKey: ftPendingsKey), let v = try? JSONDecoder().decode([FTPending].self, from: data) {
+      list = v
     }
-    set {
-      if let v = newValue, let data = try? JSONEncoder().encode(v) {
-        defaults.set(data, forKey: ftPendingKey)
-      } else {
-        defaults.removeObject(forKey: ftPendingKey)
+    if let data = defaults.data(forKey: ftPendingKey) {
+      if let old = try? JSONDecoder().decode(FTPending.self, from: data),
+         !list.contains(where: { $0.rootId.caseInsensitiveCompare(old.rootId) == .orderedSame }) {
+        list.append(old)
       }
+      defaults.removeObject(forKey: ftPendingKey)
+      writeAll(list)
     }
+    return list
+  }
+
+  private static func writeAll(_ list: [FTPending]) {
+    if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: ftPendingsKey) }
+  }
+
+  static func pendingAll() -> [FTPending] {
+    lock.lock(); defer { lock.unlock() }
+    return readAll()
+  }
+
+  // 앱이 띄울 미션 — 가장 최근 것
+  static var pending: FTPending? { pendingAll().max(by: { $0.createdAt < $1.createdAt }) }
+
+  static func pending(for rootId: String) -> FTPending? {
+    pendingAll().first { $0.rootId.caseInsensitiveCompare(rootId) == .orderedSame }
+  }
+
+  static func setPending(_ p: FTPending) {
+    lock.lock(); defer { lock.unlock() }
+    writeAll(readAll().filter { $0.rootId.caseInsensitiveCompare(p.rootId) != .orderedSame } + [p])
+  }
+
+  static func clearPending(_ rootId: String) {
+    lock.lock(); defer { lock.unlock() }
+    writeAll(readAll().filter { $0.rootId.caseInsensitiveCompare(rootId) != .orderedSame })
   }
 }
 
@@ -154,8 +186,7 @@ enum FTAlarmEngine {
   static func armFollowUp(fromAlarmId alarmId: String, delaySeconds: Double) async {
     guard let cfg = FTAlarmStore.config(alarmId), cfg.mission != "none" else { return }
     // 같은 사슬의 이전 재알람만 치운다(다른 알람의 재알람은 그대로 울려야 한다)
-    if let p = FTAlarmStore.pending, p.rootId.caseInsensitiveCompare(cfg.rootId) == .orderedSame,
-       p.followUpId != alarmId, let old = UUID(uuidString: p.followUpId) {
+    if let p = FTAlarmStore.pending(for: cfg.rootId), p.followUpId != alarmId, let old = UUID(uuidString: p.followUpId) {
       try? AlarmManager.shared.cancel(id: old)
       FTAlarmStore.remove(p.followUpId)
     }
@@ -164,10 +195,10 @@ enum FTAlarmEngine {
     follow.id = followId.uuidString
     follow.label = cfg.label.isEmpty ? "미션을 끝내야 꺼져요" : cfg.label
     // 미션 대기를 먼저 적는다 — '미션 시작'은 앱을 바로 열어서, 예약을 기다리는 동안 앱이 대기를 못 읽으면 미션이 안 뜬다
-    FTAlarmStore.pending = FTPending(
+    FTAlarmStore.setPending(FTPending(
       rootId: cfg.rootId, followUpId: followId.uuidString, mission: cfg.mission,
       level: cfg.level, label: cfg.label, createdAt: Date().timeIntervalSince1970 * 1000
-    )
+    ))
     do {
       try await schedule(id: followId, cfg: follow, schedule: .fixed(Date().addingTimeInterval(delaySeconds)))
     } catch {
@@ -288,10 +319,10 @@ public class FilltimeAlarmModule: Module {
         try? AlarmManager.shared.cancel(id: uuid)
         FTAlarmStore.remove(id)
         // 지운 알람의 미션 재알람도 끈다
-        if let p = FTAlarmStore.pending, p.rootId.caseInsensitiveCompare(id) == .orderedSame {
+        if let p = FTAlarmStore.pending(for: id) {
           if let fu = UUID(uuidString: p.followUpId) { try? AlarmManager.shared.cancel(id: fu) }
           FTAlarmStore.remove(p.followUpId)
-          FTAlarmStore.pending = nil
+          FTAlarmStore.clearPending(p.rootId)
         }
       }
       #endif
@@ -315,14 +346,16 @@ public class FilltimeAlarmModule: Module {
     }
 
     // 미션 화면을 보고 있는 동안 재알람을 뒤로 민다
-    AsyncFunction("extendFollowUp") { (seconds: Double) async in
+    // rootId: 미션 화면이 보고 있는 알람 사슬(없으면 가장 최근 것)
+    AsyncFunction("extendFollowUp") { (seconds: Double, rootId: String?) async in
       #if canImport(AlarmKit)
-      if #available(iOS 26.0, *), let p = FTAlarmStore.pending, let cfg = FTAlarmStore.config(p.followUpId),
+      let target = rootId.flatMap { FTAlarmStore.pending(for: $0) } ?? FTAlarmStore.pending
+      if #available(iOS 26.0, *), let p = target, let cfg = FTAlarmStore.config(p.followUpId),
          let uuid = UUID(uuidString: p.followUpId) {
         try? AlarmManager.shared.cancel(id: uuid)
         try? await FTAlarmEngine.schedule(id: uuid, cfg: cfg, schedule: .fixed(Date().addingTimeInterval(seconds)))
         // 다시 거는 사이에 미션을 끝냈으면(completeMission) 방금 건 재알람을 거둔다
-        if FTAlarmStore.pending?.followUpId != p.followUpId {
+        if FTAlarmStore.pending(for: p.rootId)?.followUpId != p.followUpId {
           try? AlarmManager.shared.cancel(id: uuid)
           FTAlarmStore.remove(p.followUpId)
         }
@@ -351,15 +384,15 @@ public class FilltimeAlarmModule: Module {
       }
     }
 
-    Function("completeMission") { () -> Bool in
-      guard let p = FTAlarmStore.pending else { return false }
+    Function("completeMission") { (rootId: String?) -> Bool in
+      guard let p = rootId.flatMap({ FTAlarmStore.pending(for: $0) }) ?? FTAlarmStore.pending else { return false }
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *), let uuid = UUID(uuidString: p.followUpId) {
         try? AlarmManager.shared.cancel(id: uuid)
       }
       #endif
       FTAlarmStore.remove(p.followUpId)
-      FTAlarmStore.pending = nil
+      FTAlarmStore.clearPending(p.rootId)
       return true
     }
   }

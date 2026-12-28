@@ -28,7 +28,9 @@ import {
   completeFallbackMission,
   fallbackSlots,
   nextOccurrences,
+  notificationMs,
   scheduleFallbackAlarm,
+  refillFallbackBursts,
   setFallbackPending,
   shiftSlot,
 } from './alarmFallback';
@@ -101,5 +103,31 @@ describe('미션을 끝내면 남은 울림 취소', () => {
     await expect(scheduleFallbackAlarm({ ...base, id: 'x', weekdays: [1, 3], mission: 'none' })).rejects.toThrow('native');
     expect(n).toBe(1);
     expect(scheduled.size).toBe(0);
+  });
+});
+
+describe('알림 시각 단위', () => {
+  it('iOS 는 초, Android 는 ms — 둘 다 ms 로', () => {
+    expect(notificationMs(1_800_000_000)).toBe(1_800_000_000_000);
+    expect(notificationMs(1_800_000_000_000)).toBe(1_800_000_000_000);
+  });
+
+  it('다른 알람의 미션 완료가 앞 알람의 완료 기록을 덮어쓰지 않는다', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 11, 28, 6, 0, 0));
+    const A = { ...base, id: 'aa', weekdays: [0, 1, 2, 3, 4, 5, 6], mission: 'math' };
+    const B = { ...base, id: 'bb', weekdays: [0, 1, 2, 3, 4, 5, 6], mission: 'math' };
+    await scheduleFallbackAlarm(A);
+    await scheduleFallbackAlarm(B);
+    const fired = new Date(2026, 11, 28, 7, 0, 0).getTime();
+    jest.setSystemTime(new Date(2026, 11, 28, 7, 0, 50));
+    await setFallbackPending({ kind: 'filltime-alarm', alarmId: 'AA', mission: 'math', level: 1 }, fired, 'ka');
+    await completeFallbackMission();
+    jest.setSystemTime(new Date(2026, 11, 28, 7, 1, 30));
+    await setFallbackPending({ kind: 'filltime-alarm', alarmId: 'BB', mission: 'math', level: 1 }, fired, 'kb');
+    await completeFallbackMission();
+    // 앱이 다시 열려 A 를 채워도 오늘 07:00 회차 울림은 다시 생기지 않는다
+    await refillFallbackBursts(A);
+    expect([...scheduled.keys()].filter((id) => id.startsWith('ftalarm:AA:') && id.includes(`b${fired}:`))).toEqual([]);
+    jest.useRealTimers();
   });
 });

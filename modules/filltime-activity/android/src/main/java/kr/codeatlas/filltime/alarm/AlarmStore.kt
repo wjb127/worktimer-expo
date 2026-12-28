@@ -104,6 +104,8 @@ object AlarmStore {
   }
 
   // 미션을 안 끝낸 알람 사슬 전부
+  // 서비스(메인 스레드)와 JS 모듈 스레드가 동시에 읽고 고친다 → 한 잠금으로 묶는다
+  @Synchronized
   fun pendingAll(ctx: Context): List<PendingMission> {
     val p = prefs(ctx)
     val out = mutableListOf<PendingMission>()
@@ -125,6 +127,7 @@ object AlarmStore {
     return out
   }
 
+  @Synchronized
   private fun writeAll(ctx: Context, list: List<PendingMission>) {
     val arr = JSONArray()
     list.forEach { arr.put(pendingJson(it)) }
@@ -138,10 +141,12 @@ object AlarmStore {
     pendingAll(ctx).firstOrNull { it.rootId.equals(rootId, true) }
 
   // 같은 사슬이면 바꾸고, 아니면 더한다
+  @Synchronized
   fun setPending(ctx: Context, p: PendingMission) {
     writeAll(ctx, pendingAll(ctx).filterNot { it.rootId.equals(p.rootId, true) } + p)
   }
 
+  @Synchronized
   fun clearPending(ctx: Context, rootId: String) {
     writeAll(ctx, pendingAll(ctx).filterNot { it.rootId.equals(rootId, true) })
   }

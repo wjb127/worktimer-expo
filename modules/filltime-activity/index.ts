@@ -49,8 +49,9 @@ export interface FilltimeAlarmNative {
   cancel(id: string): void;
   list(): { id: string; state: string }[];
   getPendingMission(): FilltimePendingMission | null;
-  extendFollowUp(seconds: number): Promise<void>;
-  completeMission(): boolean;
+  // rootId: 미션 화면이 보고 있는 알람 사슬(1.1.0 빌드부터)
+  extendFollowUp(seconds: number, rootId?: string | null): Promise<void>;
+  completeMission(rootId?: string | null): boolean;
   compareImages(a: string, b: string): Promise<number>; // 거리, 실패 -1
   // iOS 26+ 전용 — AlarmKit 카운트다운 타이머(잠금화면 카운트다운, 끝나면 알람처럼 울림)
   startTimer?(id: string, seconds: number, label: string): Promise<string>;

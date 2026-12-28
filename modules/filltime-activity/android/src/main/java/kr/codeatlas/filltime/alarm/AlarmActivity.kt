@@ -38,6 +38,8 @@ class AlarmActivity : Activity() {
   private lateinit var cfg: AlarmConfig
   // 미션 시작 후 잠금 해제 창이 떠 있는 동안 — 서비스가 보내는 닫기 신호로 끝내면 잠금 해제가 취소된다
   private var dismissing = false
+  // 화면이 다른 알람으로 바뀔 때마다 올린다 — 앞 알람의 잠금 해제 콜백이 새 알람 화면을 닫지 않게
+  private var generation = 0
   private val closer = object : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) { if (!dismissing) finish() }
   }
@@ -72,6 +74,7 @@ class AlarmActivity : Activity() {
     parseCfg(i)?.let {
       cfg = it
       dismissing = false
+      generation++
       setContentView(buildView())
     }
     if (i.action == AlarmService.ACTION_MISSION) startMission()
@@ -147,7 +150,9 @@ class AlarmActivity : Activity() {
     if (AlarmService.ringing == null) {
       AlarmScheduler.armFollowUp(this, cfg, AlarmScheduler.MISSION_FOLLOW_UP_SEC)
     }
-    val open = {
+    val gen = generation
+    val open = open@{
+      if (gen != generation) return@open
       packageManager.getLaunchIntentForPackage(packageName)?.let {
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         startActivity(it)
