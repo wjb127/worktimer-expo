@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import AppModal from '../components/AppModal';
 import {
   StyleSheet,
   Text,
@@ -7,7 +8,6 @@ import {
   TouchableOpacity,
   TextInput,
   Switch,
-  Modal,
   Alert,
   Linking,
   Platform,
@@ -1016,7 +1016,7 @@ export default function SettingsScreen() {
       </View>
 
       {/* 시간 선택 모달 */}
-      <Modal visible={showTimePicker} transparent animationType="fade">
+      <AppModal visible={showTimePicker} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -1050,10 +1050,10 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
+      </AppModal>
 
       {/* 요일 선택 모달 */}
-      <Modal visible={showDayPicker} transparent animationType="fade">
+      <AppModal visible={showDayPicker} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -1106,10 +1106,10 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
+      </AppModal>
 
       {/* 알림 주기 선택 모달 */}
-      <Modal visible={showIntervalPicker} transparent animationType="fade">
+      <AppModal visible={showIntervalPicker} transparent animationType="fade">
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -1149,7 +1149,7 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
-      </Modal>
+      </AppModal>
 
       <View style={styles.accountSection}>
         <TouchableOpacity onPress={handleLogout} style={styles.accountButton}>

@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View, Modal, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import AppModal from './AppModal';
 import { Ionicons } from '@expo/vector-icons';
 import { Achievement } from '../lib/achievements';
 import { colors } from '../theme/colors';
@@ -15,7 +16,7 @@ export default function MilestoneModal({
   onShare: (a: Achievement) => void;
 }) {
   return (
-    <Modal
+    <AppModal
       visible={!!achievement}
       transparent
       animationType="fade"
@@ -46,7 +47,7 @@ export default function MilestoneModal({
           </TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 

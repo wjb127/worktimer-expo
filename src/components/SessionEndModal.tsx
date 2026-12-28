@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
+import AppModal from './AppModal';
 import {
   StyleSheet,
   Text,
   View,
   TextInput,
   TouchableOpacity,
-  Modal,
   ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -56,7 +56,7 @@ export default function SessionEndModal({
   const visible = !!sessionId;
 
   return (
-    <Modal
+    <AppModal
       visible={visible}
       transparent
       animationType="slide"
@@ -121,7 +121,7 @@ export default function SessionEndModal({
           </View>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </AppModal>
   );
 }
 

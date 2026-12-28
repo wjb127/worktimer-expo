@@ -1,11 +1,11 @@
 import { useCallback, useState, useMemo } from 'react';
+import AppModal from '../../components/AppModal';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
-  Modal,
   FlatList,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -360,7 +360,7 @@ export default function HeatmapView() {
       )}
 
       {/* 연도 선택 모달 */}
-      <Modal
+      <AppModal
         visible={showYearPicker}
         transparent
         animationType="fade"
@@ -400,7 +400,7 @@ export default function HeatmapView() {
             />
           </View>
         </TouchableOpacity>
-      </Modal>
+      </AppModal>
     </View>
   );
 }

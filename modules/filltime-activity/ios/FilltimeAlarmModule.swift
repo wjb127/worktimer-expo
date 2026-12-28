@@ -163,6 +163,11 @@ enum FTAlarmEngine {
     var follow = cfg
     follow.id = followId.uuidString
     follow.label = cfg.label.isEmpty ? "미션을 끝내야 꺼져요" : cfg.label
+    // 미션 대기를 먼저 적는다 — '미션 시작'은 앱을 바로 열어서, 예약을 기다리는 동안 앱이 대기를 못 읽으면 미션이 안 뜬다
+    FTAlarmStore.pending = FTPending(
+      rootId: cfg.rootId, followUpId: followId.uuidString, mission: cfg.mission,
+      level: cfg.level, label: cfg.label, createdAt: Date().timeIntervalSince1970 * 1000
+    )
     do {
       try await schedule(id: followId, cfg: follow, schedule: .fixed(Date().addingTimeInterval(delaySeconds)))
     } catch {
@@ -170,10 +175,6 @@ enum FTAlarmEngine {
     }
     // 재알람으로 울린 일회성 알람의 설정은 더 이상 필요 없다
     if alarmId != cfg.rootId { FTAlarmStore.remove(alarmId) }
-    FTAlarmStore.pending = FTPending(
-      rootId: cfg.rootId, followUpId: followId.uuidString, mission: cfg.mission,
-      level: cfg.level, label: cfg.label, createdAt: Date().timeIntervalSince1970 * 1000
-    )
   }
 }
 
@@ -320,6 +321,11 @@ public class FilltimeAlarmModule: Module {
          let uuid = UUID(uuidString: p.followUpId) {
         try? AlarmManager.shared.cancel(id: uuid)
         try? await FTAlarmEngine.schedule(id: uuid, cfg: cfg, schedule: .fixed(Date().addingTimeInterval(seconds)))
+        // 다시 거는 사이에 미션을 끝냈으면(completeMission) 방금 건 재알람을 거둔다
+        if FTAlarmStore.pending?.followUpId != p.followUpId {
+          try? AlarmManager.shared.cancel(id: uuid)
+          FTAlarmStore.remove(p.followUpId)
+        }
       }
       #endif
     }

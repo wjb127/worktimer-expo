@@ -91,6 +91,10 @@ class FilltimeAlarmModule : Module() {
       val p = AlarmStore.pending(ctx) ?: return@AsyncFunction null
       val c = AlarmStore.config(ctx, p.followUpId) ?: return@AsyncFunction null
       AlarmScheduler.arm(ctx, c.copy(triggerAt = System.currentTimeMillis() + (seconds * 1000).toLong()))
+      // 다시 거는 사이에 미션을 끝냈으면 방금 건 재알람을 거둔다
+      if (AlarmStore.pendingFor(ctx, p.rootId)?.followUpId?.equals(p.followUpId, true) != true) {
+        AlarmScheduler.disarm(ctx, p.followUpId)
+      }
       null
     }
 

@@ -1,4 +1,5 @@
 import { useCallback, useState, useMemo } from 'react';
+import AppModal from '../../components/AppModal';
 import {
   StyleSheet,
   Text,
@@ -6,7 +7,6 @@ import {
   TouchableOpacity,
   ScrollView,
   Switch,
-  Modal,
   TextInput,
   Alert,
   KeyboardAvoidingView,
@@ -498,7 +498,7 @@ export default function CalendarView() {
       )}
 
       {/* 세션 추가/수정 모달 (add/edit 겸용) */}
-      <Modal
+      <AppModal
         visible={modalVisible}
         transparent
         animationType="fade"
@@ -570,7 +570,7 @@ export default function CalendarView() {
             </View>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </AppModal>
     </View>
   );
 }

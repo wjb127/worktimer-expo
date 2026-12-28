@@ -134,7 +134,11 @@ async function applyToOS(a: AlarmItem): Promise<void> {
     else await cancelFallbackAlarm(a.id);
     return;
   }
-  if (!FilltimeAlarm || alarmSupport() !== 'supported') return;
+  if (!FilltimeAlarm || alarmSupport() !== 'supported') {
+    // 울릴 수 없는 알람을 켜진 채 저장하지 않는다
+    if (a.enabled) throw new Error('이 기기에서는 아직 알람을 쓸 수 없어요');
+    return;
+  }
   if (Platform.OS === 'ios') await cancelFallbackAlarm(a.id).catch(() => {});
   if (!a.enabled) {
     FilltimeAlarm.cancel(a.id);
@@ -153,26 +157,44 @@ async function applyToOS(a: AlarmItem): Promise<void> {
 }
 
 // 저장 + OS 예약. OS 예약이 실패하면 저장도 하지 않는다(울리지 않는 알람을 켜진 것처럼 보이지 않게).
-export async function saveAlarm(list: AlarmItem[], a: AlarmItem): Promise<AlarmItem[]> {
-  await applyToOS(a);
-  const next = sortAlarms([...list.filter((x) => x.id !== a.id), a]);
-  await persist(next);
-  return next;
+// 저장·삭제는 차례로 돌고, 넘겨받은 목록이 아니라 저장소의 최신 목록을 고친다
+// (빠르게 두 번 토글하면 화면의 옛 목록으로 앞의 변경을 덮어쓰던 문제).
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
 }
 
-export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmItem[]> {
-  FilltimeAlarm?.cancel(id);
-  // iOS 는 지원 여부와 상관없이 대체 알림도 지운다(예전 iOS 에서 만든 알람이 남아 있을 수 있다)
-  if (Platform.OS === 'ios') await cancelFallbackAlarm(id).catch(() => {});
-  deleteReferencePhoto(id);
-  const next = list.filter((x) => x.id !== id);
-  await persist(next);
-  return next;
+export function saveAlarm(_list: AlarmItem[], a: AlarmItem): Promise<AlarmItem[]> {
+  return serial(async () => {
+    await applyToOS(a);
+    const latest = await loadAlarms();
+    const next = sortAlarms([...latest.filter((x) => x.id !== a.id), a]);
+    await persist(next);
+    return next;
+  });
+}
+
+export function deleteAlarm(_list: AlarmItem[], id: string): Promise<AlarmItem[]> {
+  return serial(async () => {
+    FilltimeAlarm?.cancel(id);
+    // iOS 는 지원 여부와 상관없이 대체 알림도 지운다(예전 iOS 에서 만든 알람이 남아 있을 수 있다)
+    if (Platform.OS === 'ios') await cancelFallbackAlarm(id).catch(() => {});
+    deleteReferencePhoto(id);
+    const next = (await loadAlarms()).filter((x) => x.id !== id);
+    await persist(next);
+    return next;
+  });
 }
 
 // 앱 시작 시 — 켜져 있는데 OS 에 없는 알람(재설치·한 번 알람이 울린 뒤 등)을 맞춘다.
 // 한 번 알람이 이미 울려서 OS 에서 사라졌으면 꺼짐으로 바꾼다.
-export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
+export function reconcileAlarms(_list: AlarmItem[]): Promise<AlarmItem[]> {
+  return serial(async () => reconcileNow(await loadAlarms()));
+}
+
+async function reconcileNow(list: AlarmItem[]): Promise<AlarmItem[]> {
   const support = alarmSupport();
   if (support === 'not-yet' || (support === 'supported' && !FilltimeAlarm)) return list;
   // iOS 26 으로 올라간 뒤 — 예전 대체 알림이 남아 있으면 AlarmKit 와 두 번 울린다

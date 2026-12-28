@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import AppModal from '../components/AppModal';
 import {
   Alert,
   KeyboardAvoidingView,
   Linking,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -280,7 +280,7 @@ function AlarmEditor({
     });
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <AppModal visible transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -435,7 +435,7 @@ function AlarmEditor({
           }}
         />
       )}
-    </Modal>
+    </AppModal>
   );
 }
 

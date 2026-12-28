@@ -30,7 +30,8 @@ import {
   typingMatches,
 } from '../lib/missions';
 import { hasReferencePhoto, referencePhoto } from '../lib/alarmPhotos';
-import { MISSION_LABEL, MissionType, alarmSupport } from '../lib/alarms';
+import { MISSION_LABEL, MissionType, alarmSupport, loadAlarms, reconcileAlarms } from '../lib/alarms';
+import { setMissionActive } from '../lib/missionOverlay';
 import * as Notifications from 'expo-notifications';
 import {
   completeFallbackMission,
@@ -85,14 +86,42 @@ export function MissionHost() {
   }, [check]);
 
   useEffect(() => {
-    void check();
+    // '미션 시작'으로 앱이 열리는 순간 네이티브가 아직 미션 대기를 적는 중일 수 있다 → 잠깐 몇 번 더 본다
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const checkSoon = () => {
+      timers.forEach(clearTimeout);
+      void check();
+      timers = [600, 1500, 3000].map((ms) => setTimeout(() => void check(), ms));
+    };
+    // 앱을 열 때마다 알람을 OS 예약과 맞춘다(알람 탭을 안 열어도 — 백업 복원·대체 알람 다음 회차 채우기)
+    const sync = () => void loadAlarms().then(reconcileAlarms).catch(() => {});
+    checkSoon();
+    sync();
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void check();
+      if (s === 'active') {
+        checkSoon();
+        sync();
+      }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
   }, [check]);
 
-  if (!pending) return null;
+  // 미션이 생기면 다른 모달을 먼저 숨기고(iOS 는 모달 위에 모달을 못 띄운다), 닫히는 동안 잠깐 기다렸다 띄운다
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    setMissionActive(pending != null);
+    if (!pending) {
+      setShown(false);
+      return;
+    }
+    const t = setTimeout(() => setShown(true), 450);
+    return () => clearTimeout(t);
+  }, [pending]);
+
+  if (!pending || !shown) return null;
   return <MissionScreen pending={pending} onDone={() => setPending(null)} />;
 }
 

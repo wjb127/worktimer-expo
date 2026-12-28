@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import AppModal from './AppModal';
 import {
   StyleSheet,
   Text,
   View,
-  Modal,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
@@ -224,7 +224,7 @@ export default function ShareCardModal({
   const ready = !!variant && !loading;
 
   return (
-    <Modal
+    <AppModal
       visible={!!request}
       transparent
       animationType="slide"
@@ -349,7 +349,7 @@ export default function ShareCardModal({
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </AppModal>
   );
 }
 
