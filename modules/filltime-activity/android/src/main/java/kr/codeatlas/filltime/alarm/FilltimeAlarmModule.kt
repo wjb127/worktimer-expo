@@ -89,7 +89,8 @@ class FilltimeAlarmModule : Module() {
 
     // rootId: 미션 화면이 보고 있는 알람 사슬(없으면 가장 최근 것)
     AsyncFunction("extendFollowUp") { seconds: Double, rootId: String? ->
-      val p = rootId?.let { AlarmStore.pendingFor(ctx, it) } ?: AlarmStore.pending(ctx) ?: return@AsyncFunction null
+      // 사슬을 지정했는데 없으면(이미 끝냄) 다른 사슬로 넘어가지 않는다
+      val p = (if (rootId != null) AlarmStore.pendingFor(ctx, rootId) else AlarmStore.pending(ctx)) ?: return@AsyncFunction null
       val c = AlarmStore.config(ctx, p.followUpId) ?: return@AsyncFunction null
       AlarmScheduler.arm(ctx, c.copy(triggerAt = System.currentTimeMillis() + (seconds * 1000).toLong()))
       // 다시 거는 사이에 미션을 끝냈으면 방금 건 재알람을 거둔다
@@ -100,7 +101,7 @@ class FilltimeAlarmModule : Module() {
     }
 
     Function("completeMission") { rootId: String? ->
-      val p = rootId?.let { AlarmStore.pendingFor(ctx, it) } ?: AlarmStore.pending(ctx) ?: return@Function false
+      val p = (if (rootId != null) AlarmStore.pendingFor(ctx, rootId) else AlarmStore.pending(ctx)) ?: return@Function false
       AlarmScheduler.disarm(ctx, p.followUpId)
       AlarmStore.clearPending(ctx, p.rootId)
       // 이 사슬의 알람이 지금 울리고 있을 때만 멈춘다(다른 알람·타이머는 건드리지 않는다)

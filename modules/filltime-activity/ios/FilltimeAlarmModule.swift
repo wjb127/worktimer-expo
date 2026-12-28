@@ -349,7 +349,8 @@ public class FilltimeAlarmModule: Module {
     // rootId: 미션 화면이 보고 있는 알람 사슬(없으면 가장 최근 것)
     AsyncFunction("extendFollowUp") { (seconds: Double, rootId: String?) async in
       #if canImport(AlarmKit)
-      let target = rootId.flatMap { FTAlarmStore.pending(for: $0) } ?? FTAlarmStore.pending
+      // 사슬을 지정했는데 없으면(이미 끝냄) 다른 사슬로 넘어가지 않는다
+      let target = rootId != nil ? FTAlarmStore.pending(for: rootId!) : FTAlarmStore.pending
       if #available(iOS 26.0, *), let p = target, let cfg = FTAlarmStore.config(p.followUpId),
          let uuid = UUID(uuidString: p.followUpId) {
         try? AlarmManager.shared.cancel(id: uuid)
@@ -385,7 +386,7 @@ public class FilltimeAlarmModule: Module {
     }
 
     Function("completeMission") { (rootId: String?) -> Bool in
-      guard let p = rootId.flatMap({ FTAlarmStore.pending(for: $0) }) ?? FTAlarmStore.pending else { return false }
+      guard let p = rootId != nil ? FTAlarmStore.pending(for: rootId!) : FTAlarmStore.pending else { return false }
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *), let uuid = UUID(uuidString: p.followUpId) {
         try? AlarmManager.shared.cancel(id: uuid)
