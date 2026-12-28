@@ -1,98 +1,37 @@
-import * as LiveActivity from 'expo-live-activity';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { FilltimeActivity } from '../../modules/filltime-activity';
 
-const STORAGE_ACTIVITY_ID = '@liveActivity/currentId';
-const STORAGE_START_TIME = '@liveActivity/startTime';
+// 필타임 Live Activity (잠금화면·다이내믹 아일랜드).
+// 초 단위 표시는 위젯 확장이 OS 타이머로 직접 센다 → 여기서는 기준값(세션 시작·오늘 누적·목표)만 넘긴다.
+// 네이티브 모듈이 없는 구빌드·Android·웹에서는 전부 조용히 no-op (OTA로 이 파일만 받아도 안전).
 
-let currentActivityId: string | null = null;
-let sessionStartTime: Date | null = null;
-let hydrated = false;
-
-async function hydrateState(): Promise<void> {
-  if (hydrated) return;
-  hydrated = true;
-  try {
-    const [savedId, savedStart] = await Promise.all([
-      AsyncStorage.getItem(STORAGE_ACTIVITY_ID),
-      AsyncStorage.getItem(STORAGE_START_TIME),
-    ]);
-    if (!currentActivityId && savedId) {
-      currentActivityId = savedId;
-    }
-    if (!sessionStartTime && savedStart) {
-      const parsed = new Date(savedStart);
-      if (Number.isFinite(parsed.getTime())) {
-        sessionStartTime = parsed;
-      }
-    }
-  } catch {
-    // 스토리지 조회 실패는 무시 (메모리 상태 그대로 사용)
-  }
-}
-
-async function persistState(id: string | null, start: Date | null): Promise<void> {
-  try {
-    if (id) {
-      await AsyncStorage.setItem(STORAGE_ACTIVITY_ID, id);
-    } else {
-      await AsyncStorage.removeItem(STORAGE_ACTIVITY_ID);
-    }
-    if (start) {
-      await AsyncStorage.setItem(STORAGE_START_TIME, start.toISOString());
-    } else {
-      await AsyncStorage.removeItem(STORAGE_START_TIME);
-    }
-  } catch {
-    // 무시
-  }
-}
-
-const formatTime = (seconds: number): string => {
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-  if (hrs > 0) {
-    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  }
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
-
-const formatStartTime = (date: Date): string => {
-  const hours = date.getHours();
-  const mins = date.getMinutes();
-  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}`;
-};
-
-// 일일 목표 미설정 시 기본값 8시간 (기존 15시간 하드코딩 제거)
+// 일일 목표 미설정 시 기본값 8시간
 const DEFAULT_DAILY_GOAL_SECONDS = 8 * 3600;
-const LIVE_ACTIVITY_IMAGE_NAME = 'filltime-mark';
-const LIVE_ACTIVITY_ISLAND_IMAGE_NAME = 'filltime-mark-island';
 
 function resolveGoalSeconds(dailyGoalSeconds?: number): number {
-  return dailyGoalSeconds && dailyGoalSeconds > 0
-    ? dailyGoalSeconds
-    : DEFAULT_DAILY_GOAL_SECONDS;
+  return dailyGoalSeconds && dailyGoalSeconds > 0 ? dailyGoalSeconds : DEFAULT_DAILY_GOAL_SECONDS;
 }
 
-type BrandedLiveActivityState = Omit<
-  LiveActivity.LiveActivityState,
-  'imageName' | 'dynamicIslandImageName'
->;
+function nativeModule() {
+  if (Platform.OS !== 'ios') return null;
+  return FilltimeActivity;
+}
 
-// 업데이트 상태가 전체 교체돼도 브랜드 마크가 사라지지 않게 항상 함께 전달한다.
-const withBrandImages = (
-  state: BrandedLiveActivityState
-): LiveActivity.LiveActivityState => ({
-  ...state,
-  imageName: LIVE_ACTIVITY_IMAGE_NAME,
-  dynamicIslandImageName: LIVE_ACTIVITY_ISLAND_IMAGE_NAME,
-});
+let sessionStartMs: number | null = null;
+// 마지막으로 보낸 기준값 — 같으면 update 를 생략한다(10초마다 불려도 실제 호출은 거의 없음)
+let lastSentKey: string | null = null;
+
+// 진행 중 세션의 '오늘 몫'을 세기 시작한 시각 = max(세션 시작, 오늘 0시)
+function todayCountFromMs(startMs: number, now = new Date()): number {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  return Math.max(startMs, midnight.getTime());
+}
 
 /**
  * Live Activity 시작
  * @param startTime 세션 시작 시간
- * @param todayTotal 오늘 총 업무 시간 (초)
+ * @param todayTotal 오늘 이미 끝난 세션 합계 (초, 진행 중 세션 제외)
  * @param dailyGoalSeconds 사용자 일일 목표 (초, 미지정 시 8시간)
  */
 export async function startLiveActivity(
@@ -100,52 +39,17 @@ export async function startLiveActivity(
   todayTotal: number,
   dailyGoalSeconds?: number,
 ): Promise<string | null> {
-  if (Platform.OS !== 'ios') return null;
-
+  const native = nativeModule();
+  if (!native) return null;
   try {
-    await hydrateState();
-    // 이미 남아있는 고아 Activity가 있으면 먼저 종료해 중복 생성을 방지
-    if (currentActivityId) {
-      try {
-        LiveActivity.stopActivity(
-          currentActivityId,
-          withBrandImages({ title: '업무 종료', subtitle: '수고하셨습니다' }),
-        );
-      } catch {
-        // 이미 OS에서 정리된 경우 무시
-      }
-      currentActivityId = null;
-    }
-
-    sessionStartTime = startTime;
+    const startMs = startTime.getTime();
     const goal = resolveGoalSeconds(dailyGoalSeconds);
-    const progress = Math.min(Math.max(todayTotal, 0) / goal, 1);
-
-    const state = withBrandImages({
-      title: `${formatStartTime(startTime)} 시작`,
-      subtitle: `현재 세션: ${formatTime(0)}`,
-      progressBar: {
-        progress: progress,
-      },
-    });
-
-    const config: LiveActivity.LiveActivityConfig = {
-      backgroundColor: '#1C1C1E',
-      titleColor: '#FFFFFF',
-      subtitleColor: '#8E8E93',
-      progressViewTint: '#34C759',
-      timerType: 'digital' as const,
-      imagePosition: 'left',
-      imageAlign: 'center',
-      imageSize: { width: 36, height: 36 },
-      contentFit: 'contain',
-    };
-
-    const activityId = LiveActivity.startActivity(state, config);
-    currentActivityId = activityId ?? null;
-    await persistState(currentActivityId, currentActivityId ? startTime : null);
-    console.log('Live Activity started:', activityId);
-    return activityId ?? null;
+    const base = Math.max(0, Math.floor(todayTotal));
+    const from = todayCountFromMs(startMs);
+    const id = await native.start(startMs, base, from, goal);
+    sessionStartMs = id ? startMs : null;
+    lastSentKey = id ? `${base}|${from}|${goal}` : null;
+    return id ?? null;
   } catch (error) {
     console.error('Failed to start Live Activity:', error);
     return null;
@@ -153,36 +57,29 @@ export async function startLiveActivity(
 }
 
 /**
- * Live Activity 업데이트
- * @param elapsedSeconds 경과 시간 (초)
- * @param todayTotal 오늘 총 업무 시간 (초)
- * @param dailyGoalSeconds 사용자 일일 목표 (초, 미지정 시 8시간)
+ * Live Activity 기준값 갱신 — 오늘 누적·목표가 바뀌었을 때만 실제로 네이티브를 부른다.
+ * @param _elapsedSeconds (호환용, 사용 안 함 — 경과 시간은 OS가 센다)
+ * @param todayTotal 오늘 이미 끝난 세션 합계 (초)
+ * @param dailyGoalSeconds 사용자 일일 목표 (초)
  */
 export async function updateLiveActivity(
-  elapsedSeconds: number,
+  _elapsedSeconds: number,
   todayTotal: number,
   dailyGoalSeconds?: number,
 ): Promise<boolean> {
-  if (Platform.OS !== 'ios') return false;
-  await hydrateState();
-  if (!currentActivityId) return false;
-
+  const native = nativeModule();
+  if (!native) return false;
   try {
-    const totalSeconds = todayTotal + elapsedSeconds;
+    if (!native.isRunning()) return false;
     const goal = resolveGoalSeconds(dailyGoalSeconds);
-    const progress = Math.min(Math.max(totalSeconds, 0) / goal, 1);
-    const startTimeStr = sessionStartTime ? formatStartTime(sessionStartTime) : '--:--';
-
-    const state = withBrandImages({
-      title: `${startTimeStr} 시작`,
-      subtitle: `현재 세션: ${formatTime(elapsedSeconds)}`,
-      progressBar: {
-        progress: progress,
-      },
-    });
-
-    LiveActivity.updateActivity(currentActivityId, state);
-    return true;
+    const base = Math.max(0, Math.floor(todayTotal));
+    // 앱 재시작으로 시작 시각을 잃었으면 지금 기준 '오늘 0시'로 근사 (다음 start 때 정확해짐)
+    const from = todayCountFromMs(sessionStartMs ?? Date.now());
+    const key = `${base}|${from}|${goal}`;
+    if (key === lastSentKey) return true;
+    const ok = await native.update(base, from, goal);
+    if (ok) lastSentKey = key;
+    return ok;
   } catch (error) {
     console.error('Failed to update Live Activity:', error);
     return false;
@@ -193,44 +90,40 @@ export async function updateLiveActivity(
  * Live Activity 종료
  */
 export async function endLiveActivity(): Promise<boolean> {
-  if (Platform.OS !== 'ios') return false;
-  await hydrateState();
-  if (!currentActivityId) return false;
-
+  const native = nativeModule();
+  sessionStartMs = null;
+  lastSentKey = null;
+  if (!native) return false;
   try {
-    const finalState = withBrandImages({
-      title: '업무 종료',
-      subtitle: '수고하셨습니다',
-    });
-    LiveActivity.stopActivity(currentActivityId, finalState);
-    console.log('Live Activity ended:', currentActivityId);
-    currentActivityId = null;
-    sessionStartTime = null;
-    await persistState(null, null);
-    return true;
+    return await native.end();
   } catch (error) {
     console.error('Failed to end Live Activity:', error);
-    currentActivityId = null;
-    sessionStartTime = null;
-    await persistState(null, null);
     return false;
   }
 }
 
 /**
- * Live Activity 실행 중인지 확인
+ * Live Activity 실행 중인지 확인 (OS 상태 기준 — 앱 재시작 후에도 정확)
  */
 export async function isLiveActivityRunning(): Promise<boolean> {
-  if (Platform.OS !== 'ios') return false;
-  await hydrateState();
-  return currentActivityId !== null;
+  const native = nativeModule();
+  if (!native) return false;
+  try {
+    return native.isRunning();
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Live Activities 활성화 여부 확인
+ * Live Activities 사용 가능 여부 (iOS 16.2+ 이고 설정에서 켜져 있음)
  */
 export async function areLiveActivitiesEnabled(): Promise<boolean> {
-  if (Platform.OS !== 'ios') return false;
-  // expo-live-activity는 iOS 16.2+ 에서 자동으로 활성화 체크
-  return true;
+  const native = nativeModule();
+  if (!native) return false;
+  try {
+    return native.isSupported();
+  } catch {
+    return false;
+  }
 }

@@ -12,6 +12,7 @@ export interface WidgetData {
   todayText: string;
   weekText: string;
   streakText: string;
+  todayShort: string; // 잠금화면 원형 위젯용 "2:41"
 }
 
 // 초 → "N시간 M분" (0이면 "0분")
@@ -24,12 +25,20 @@ export function formatWidgetDuration(seconds: number): string {
   return `${m}분`;
 }
 
+// 초 → "H:MM" (잠금화면 원형 위젯처럼 칸이 좁은 곳)
+export function formatWidgetShort(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}:${m.toString().padStart(2, '0')}`;
+}
+
 // 위젯에 표시할 데이터 수집 (미로그인이면 안내 문구)
 export async function fetchWidgetData(): Promise<WidgetData> {
   try {
     const token = await getAccessToken();
     if (!token) {
-      return { todayText: '로그인하고 시작', weekText: '오늘의 몰입을 기록해보세요', streakText: '' };
+      return { todayText: '로그인하고 시작', weekText: '오늘의 몰입을 기록해보세요', streakText: '', todayShort: '' };
     }
     const [todaySeconds, stats] = await Promise.all([
       getTodayTotal(),
@@ -40,9 +49,10 @@ export async function fetchWidgetData(): Promise<WidgetData> {
       weekText: stats ? `이번 주 ${formatWidgetDuration(stats.thisWeekSeconds)}` : '',
       streakText:
         stats && stats.currentStreakDays > 0 ? `${stats.currentStreakDays}일 연속` : '',
+      todayShort: formatWidgetShort(todaySeconds),
     };
   } catch {
-    return { todayText: '0분', weekText: '', streakText: '' };
+    return { todayText: '0분', weekText: '', streakText: '', todayShort: '0:00' };
   }
 }
 
@@ -58,6 +68,7 @@ export async function publishWidgetData(): Promise<void> {
       storage.set('todayText', data.todayText);
       storage.set('weekText', data.weekText);
       storage.set('streakText', data.streakText);
+      storage.set('todayShort', data.todayShort);
       ExtensionStorage.reloadWidget(); // 전체 위젯 타임라인 리로드
       return;
     }
