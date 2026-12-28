@@ -175,5 +175,10 @@ struct FilltimeWidgetBundle: WidgetBundle {
     var body: some Widget {
         FilltimeWidget()
         FilltimeLiveActivity()
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            FilltimeAlarmLiveActivity()
+        }
+        #endif
     }
 }

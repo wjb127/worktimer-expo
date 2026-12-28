@@ -16,3 +16,39 @@ export interface FilltimeActivityNative {
 }
 
 export const FilltimeActivity = requireOptionalNativeModule<FilltimeActivityNative>('FilltimeActivity');
+
+// 필타임 알람(AlarmKit, iOS 26+). 모듈이 없거나 iOS 26 미만이면 isSupported() 가 false.
+export interface FilltimeAlarmScheduleOptions {
+  id: string; // UUID
+  hour: number;
+  minute: number;
+  weekdays: number[]; // 0=일 … 6=토, 비면 한 번
+  label: string;
+  mission: string; // none | math | typing | shake | photo
+  level: number; // 1~3
+  snoozeMinutes: number;
+  fireInSeconds?: number; // 시험용
+}
+
+export interface FilltimePendingMission {
+  rootId: string;
+  followUpId: string;
+  mission: string;
+  level: number;
+  label: string;
+  createdAt: number;
+}
+
+export interface FilltimeAlarmNative {
+  isSupported(): boolean;
+  authorizationStatus(): 'authorized' | 'denied' | 'notDetermined' | 'unsupported';
+  requestAuthorization(): Promise<'authorized' | 'denied' | 'notDetermined' | 'unsupported'>;
+  schedule(opts: FilltimeAlarmScheduleOptions): Promise<string>;
+  cancel(id: string): void;
+  list(): { id: string; state: string }[];
+  getPendingMission(): FilltimePendingMission | null;
+  extendFollowUp(seconds: number): Promise<void>;
+  completeMission(): boolean;
+}
+
+export const FilltimeAlarm = requireOptionalNativeModule<FilltimeAlarmNative>('FilltimeAlarm');

@@ -1,0 +1,205 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { FilltimeAlarm } from '../../modules/filltime-activity';
+
+// 필타임 알람 — 목록은 기기(AsyncStorage)가 원본, 실제로 울리는 건 OS(iOS AlarmKit).
+// 서버에는 올리지 않는다(알람은 기기마다 다르게 쓰는 게 자연스럽고, 오프라인에서도 확실히 울려야 한다).
+
+export type MissionType = 'none' | 'math' | 'typing' | 'shake' | 'photo';
+
+export interface AlarmItem {
+  id: string; // UUID (OS 알람 id 와 같다)
+  hour: number;
+  minute: number;
+  weekdays: number[]; // 0=일 … 6=토, 비면 한 번
+  label: string;
+  mission: MissionType;
+  level: 1 | 2 | 3;
+  snoozeMinutes: number;
+  enabled: boolean;
+}
+
+export const MISSION_LABEL: Record<MissionType, string> = {
+  none: '미션 없음',
+  math: '수학 문제',
+  typing: '따라 쓰기',
+  shake: '흔들기',
+  photo: '사진 찍기',
+};
+
+// 이번 묶음에서 실제로 고를 수 있는 미션 (흔들기·사진은 다음 묶음)
+export const AVAILABLE_MISSIONS: MissionType[] = ['none', 'math', 'typing'];
+
+export const WEEKDAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
+
+const STORAGE_KEY = 'filltime.alarms.v1';
+
+export type AlarmSupport = 'supported' | 'needs-ios26' | 'not-yet';
+
+export function alarmSupport(): AlarmSupport {
+  if (Platform.OS === 'ios') return FilltimeAlarm?.isSupported() ? 'supported' : 'needs-ios26';
+  return 'not-yet'; // Android 는 다음 묶음
+}
+
+export function uuid(): string {
+  // RFC4122 v4 — crypto.randomUUID 가 없는 Hermes 대비
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16).toUpperCase();
+  });
+}
+
+export function newAlarm(): AlarmItem {
+  return {
+    id: uuid(),
+    hour: 7,
+    minute: 0,
+    weekdays: [1, 2, 3, 4, 5],
+    label: '',
+    mission: 'math',
+    level: 1,
+    snoozeMinutes: 5,
+    enabled: true,
+  };
+}
+
+export function sortAlarms(list: AlarmItem[]): AlarmItem[] {
+  return [...list].sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+}
+
+export function formatTime(a: Pick<AlarmItem, 'hour' | 'minute'>): string {
+  return `${String(a.hour).padStart(2, '0')}:${String(a.minute).padStart(2, '0')}`;
+}
+
+export function describeRepeat(weekdays: number[]): string {
+  const d = [...new Set(weekdays)].sort();
+  if (d.length === 0) return '한 번';
+  if (d.length === 7) return '매일';
+  if (d.join() === '1,2,3,4,5') return '평일';
+  if (d.join() === '0,6') return '주말';
+  return d.map((i) => WEEKDAY_SHORT[i]).join(' ');
+}
+
+// 다음에 울릴 시각 (지금 기준)
+export function nextFireDate(a: AlarmItem, now: Date = new Date()): Date | null {
+  for (let add = 0; add <= 7; add++) {
+    const d = new Date(now);
+    d.setDate(now.getDate() + add);
+    d.setHours(a.hour, a.minute, 0, 0);
+    if (d <= now) continue;
+    if (a.weekdays.length === 0 || a.weekdays.includes(d.getDay())) return d;
+  }
+  return null;
+}
+
+// "7시간 12분 뒤에 울려요"
+export function describeUntil(a: AlarmItem, now: Date = new Date()): string {
+  const next = nextFireDate(a, now);
+  if (!next) return '';
+  const mins = Math.max(1, Math.round((next.getTime() - now.getTime()) / 60000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${m}분 뒤에 울려요`;
+  if (m === 0) return `${h}시간 뒤에 울려요`;
+  return `${h}시간 ${m}분 뒤에 울려요`;
+}
+
+export async function loadAlarms(): Promise<AlarmItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? sortAlarms(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function persist(list: AlarmItem[]): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+async function applyToOS(a: AlarmItem): Promise<void> {
+  if (!FilltimeAlarm || alarmSupport() !== 'supported') return;
+  if (!a.enabled) {
+    FilltimeAlarm.cancel(a.id);
+    return;
+  }
+  await FilltimeAlarm.schedule({
+    id: a.id,
+    hour: a.hour,
+    minute: a.minute,
+    weekdays: a.weekdays,
+    label: a.label,
+    mission: a.mission,
+    level: a.level,
+    snoozeMinutes: a.snoozeMinutes,
+  });
+}
+
+// 저장 + OS 예약. OS 예약이 실패하면 저장도 하지 않는다(울리지 않는 알람을 켜진 것처럼 보이지 않게).
+export async function saveAlarm(list: AlarmItem[], a: AlarmItem): Promise<AlarmItem[]> {
+  await applyToOS(a);
+  const next = sortAlarms([...list.filter((x) => x.id !== a.id), a]);
+  await persist(next);
+  return next;
+}
+
+export async function deleteAlarm(list: AlarmItem[], id: string): Promise<AlarmItem[]> {
+  FilltimeAlarm?.cancel(id);
+  const next = list.filter((x) => x.id !== id);
+  await persist(next);
+  return next;
+}
+
+// 앱 시작 시 — 켜져 있는데 OS 에 없는 알람(재설치·한 번 알람이 울린 뒤 등)을 맞춘다.
+// 한 번 알람이 이미 울려서 OS 에서 사라졌으면 꺼짐으로 바꾼다.
+export async function reconcileAlarms(list: AlarmItem[]): Promise<AlarmItem[]> {
+  if (!FilltimeAlarm || alarmSupport() !== 'supported') return list;
+  const inOS = new Set(FilltimeAlarm.list().map((x) => x.id.toUpperCase()));
+  let changed = false;
+  const next: AlarmItem[] = [];
+  for (const a of list) {
+    if (!a.enabled || inOS.has(a.id.toUpperCase())) {
+      next.push(a);
+      continue;
+    }
+    if (a.weekdays.length === 0) {
+      next.push({ ...a, enabled: false });
+      changed = true;
+      continue;
+    }
+    try {
+      await applyToOS(a);
+    } catch {
+      // 다음 실행 때 다시 시도
+    }
+    next.push(a);
+  }
+  if (changed) await persist(next);
+  return next;
+}
+
+export async function requestAlarmPermission(): Promise<boolean> {
+  if (!FilltimeAlarm || alarmSupport() !== 'supported') return false;
+  const cur = FilltimeAlarm.authorizationStatus();
+  if (cur === 'authorized') return true;
+  if (cur === 'denied') return false;
+  return (await FilltimeAlarm.requestAuthorization()) === 'authorized';
+}
+
+// 시험용 — 지금부터 N초 뒤 한 번 울린다 (설정 > 알람 시험)
+export async function scheduleTestAlarm(seconds: number, mission: MissionType): Promise<void> {
+  if (!FilltimeAlarm || alarmSupport() !== 'supported') throw new Error('unsupported');
+  await FilltimeAlarm.schedule({
+    id: uuid(),
+    hour: 0,
+    minute: 0,
+    weekdays: [],
+    label: '필타임 알람 시험',
+    mission,
+    level: 1,
+    snoozeMinutes: 1,
+    fireInSeconds: seconds,
+  });
+}

@@ -154,6 +154,25 @@ function Wheel({
   );
 }
 
+// 시각 하나만 고르는 휠 (알람 편집용) — 값은 'HH:MM'
+export function TimeWheel({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const cur = parse(value);
+  return (
+    <View style={styles.wheels}>
+      <View pointerEvents="none" style={styles.centerBand} />
+      <Wheel items={HOURS} index={cur.h} onIndexChange={(h) => onChange(fmt(h, cur.m))} />
+      <Text style={styles.colon}>:</Text>
+      <Wheel items={MINUTES} index={cur.m} onIndexChange={(m) => onChange(fmt(cur.h, m))} />
+    </View>
+  );
+}
+
 export default function TimeRangeWheel({
   start,
   end,

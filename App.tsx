@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
 import {
   TimerScreen,
+  AlarmScreen,
   HistoryScreen,
   SettingsScreen,
   OnboardingScreen,
@@ -29,6 +30,7 @@ import { AuthProvider, useAuth } from "./src/lib/auth/AuthContext";
 import LoginScreen from "./src/screens/LoginScreen";
 import AnnouncementBell from "./src/components/AnnouncementBell";
 import WebShell from "./src/components/WebShell";
+import { MissionHost } from "./src/screens/MissionScreen";
 import { colors } from "./src/theme/colors";
 import { initAnalytics, track } from "./src/lib/analytics";
 import { initPurchases } from "./src/lib/purchases";
@@ -54,6 +56,8 @@ function MainTabs() {
   const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
+      // 탭 순서는 알람이 먼저지만, 기존 사용자 습관대로 타이머로 시작한다
+      initialRouteName="타이머"
       screenOptions={({ route }) => ({
         // 하단 탭바 1.3배 확대 — 아이콘 24→30, 라벨 13, 높이 상향(+안전영역 인셋)
         tabBarIcon: ({ focused, color }) => {
@@ -62,6 +66,9 @@ function MainTabs() {
           switch (route.name) {
             case "타이머":
               iconName = focused ? "timer" : "timer-outline";
+              break;
+            case "알람":
+              iconName = focused ? "alarm" : "alarm-outline";
               break;
             case "기록":
               iconName = focused ? "calendar" : "calendar-outline";
@@ -108,6 +115,7 @@ function MainTabs() {
         headerShadowVisible: false,
       })}
     >
+      <Tab.Screen name="알람" component={AlarmScreen} />
       <Tab.Screen name="타이머" component={TimerScreen} />
       <Tab.Screen name="기록" component={HistoryScreen} />
       <Tab.Screen name="설정" component={SettingsScreen} />
@@ -306,6 +314,8 @@ function App() {
         <WebShell>
           <AuthProvider>
             <Root />
+            {/* 알람 미션 — 로그인과 무관하게 맨 위에 뜬다 */}
+            <MissionHost />
           </AuthProvider>
         </WebShell>
       </SafeAreaProvider>

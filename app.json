@@ -72,7 +72,8 @@
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSSupportsLiveActivities": true
+        "NSSupportsLiveActivities": true,
+        "NSAlarmKitUsageDescription": "설정한 시각에 무음·집중 모드에서도 알람이 울리도록 사용해요."
       },
       "entitlements": {
         "com.apple.security.application-groups": [

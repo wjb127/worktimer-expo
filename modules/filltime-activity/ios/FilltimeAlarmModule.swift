@@ -1,0 +1,327 @@
+import ExpoModulesCore
+import Foundation
+import ActivityKit
+import AppIntents
+import SwiftUI
+#if canImport(AlarmKit)
+import AlarmKit
+#endif
+
+// 필타임 알람 — iOS 26+ AlarmKit.
+// 무음·집중 모드를 무시하고 기본 시계앱처럼 잠금화면에서 울린다.
+//
+// 미션 강제 구조 (iOS는 시스템 알람 화면의 "끄기"를 막을 수 없다):
+//  - 끄기(stopIntent): 미션이 걸린 알람이면 1분 뒤 재알람을 예약한다.
+//  - 미션 시작(secondaryIntent, 앱 열기): 미션 화면을 띄우고, 3분 뒤 재알람을 예약한다.
+//  - 앱에서 미션을 끝내면 completeMission() 이 재알람을 취소한다.
+//  → 미션을 끝내기 전까지 알람이 계속 다시 울린다.
+
+private let ftAppGroup = "group.kr.codeatlas.worktimer"
+private let ftConfigPrefix = "ftAlarm.cfg:"
+private let ftPendingKey = "ftAlarm.pendingMission"
+
+// ⚠️ targets/widget/AlarmLiveActivity.swift 의 FilltimeAlarmMeta 와 이름·필드가 같아야 한다.
+#if canImport(AlarmKit)
+@available(iOS 26.0, *)
+public struct FilltimeAlarmMeta: AlarmMetadata {
+  public var mission: String
+  public init(mission: String) { self.mission = mission }
+}
+#endif
+
+// 알람별 설정 — 인텐트가 앱 밖(백그라운드)에서 실행돼도 읽을 수 있게 App Group 에 둔다.
+struct FTAlarmConfig: Codable {
+  var id: String
+  var label: String
+  var mission: String      // none | math | typing | shake | photo
+  var level: Int           // 미션 난이도 1~3
+  var snoozeMinutes: Int   // 미션 없는 알람의 다시 알림(0이면 없음)
+  var rootId: String       // 재알람이면 처음 울린 알람 id, 아니면 자기 id
+}
+
+struct FTPending: Codable {
+  var rootId: String
+  var followUpId: String
+  var mission: String
+  var level: Int
+  var label: String
+  var createdAt: Double
+}
+
+enum FTAlarmStore {
+  static var defaults: UserDefaults { UserDefaults(suiteName: ftAppGroup) ?? .standard }
+
+  static func save(_ c: FTAlarmConfig) {
+    if let data = try? JSONEncoder().encode(c) { defaults.set(data, forKey: ftConfigPrefix + c.id) }
+  }
+  static func config(_ id: String) -> FTAlarmConfig? {
+    guard let data = defaults.data(forKey: ftConfigPrefix + id) else { return nil }
+    return try? JSONDecoder().decode(FTAlarmConfig.self, from: data)
+  }
+  static func remove(_ id: String) { defaults.removeObject(forKey: ftConfigPrefix + id) }
+
+  static var pending: FTPending? {
+    get {
+      guard let data = defaults.data(forKey: ftPendingKey) else { return nil }
+      return try? JSONDecoder().decode(FTPending.self, from: data)
+    }
+    set {
+      if let v = newValue, let data = try? JSONEncoder().encode(v) {
+        defaults.set(data, forKey: ftPendingKey)
+      } else {
+        defaults.removeObject(forKey: ftPendingKey)
+      }
+    }
+  }
+}
+
+#if canImport(AlarmKit)
+@available(iOS 26.0, *)
+enum FTAlarmEngine {
+  static let brand = Color(red: 0.231, green: 0.510, blue: 0.965)
+
+  static func schedule(id: UUID, cfg: FTAlarmConfig, schedule: Alarm.Schedule) async throws {
+    let hasMission = cfg.mission != "none"
+    let title = LocalizedStringResource(String.LocalizationValue(cfg.label.isEmpty ? "필타임 알람" : cfg.label))
+
+    let alert: AlarmPresentation.Alert
+    var countdown: AlarmPresentation.Countdown? = nil
+    var duration: Alarm.CountdownDuration? = nil
+    var secondaryIntent: (any LiveActivityIntent)? = nil
+
+    if hasMission {
+      let missionBtn = AlarmButton(text: "미션 시작", textColor: .white, systemImageName: "checkmark.circle.fill")
+      alert = makeAlert(title: title, secondary: missionBtn, behavior: .custom)
+      secondaryIntent = FilltimeAlarmMissionIntent(alarmId: id.uuidString)
+    } else if cfg.snoozeMinutes > 0 {
+      let snoozeBtn = AlarmButton(text: "다시 알림", textColor: .white, systemImageName: "zzz")
+      alert = makeAlert(title: title, secondary: snoozeBtn, behavior: .countdown)
+      countdown = AlarmPresentation.Countdown(title: "다시 알림 대기")
+      duration = Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(cfg.snoozeMinutes * 60))
+    } else {
+      alert = makeAlert(title: title, secondary: nil, behavior: nil)
+    }
+
+    let attributes = AlarmAttributes<FilltimeAlarmMeta>(
+      presentation: AlarmPresentation(alert: alert, countdown: countdown),
+      metadata: FilltimeAlarmMeta(mission: cfg.mission),
+      tintColor: brand
+    )
+    let config = AlarmManager.AlarmConfiguration<FilltimeAlarmMeta>(
+      countdownDuration: duration,
+      schedule: schedule,
+      attributes: attributes,
+      stopIntent: FilltimeAlarmStopIntent(alarmId: id.uuidString),
+      secondaryIntent: secondaryIntent,
+      sound: .default
+    )
+    FTAlarmStore.save(cfg)
+    _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
+  }
+
+  private static func makeAlert(
+    title: LocalizedStringResource,
+    secondary: AlarmButton?,
+    behavior: AlarmPresentation.Alert.SecondaryButtonBehavior?
+  ) -> AlarmPresentation.Alert {
+    if #available(iOS 26.1, *) {
+      return AlarmPresentation.Alert(title: title, secondaryButton: secondary, secondaryButtonBehavior: behavior)
+    }
+    let stop = AlarmButton(text: "끄기", textColor: .white, systemImageName: "stop.circle")
+    return AlarmPresentation.Alert(title: title, stopButton: stop, secondaryButton: secondary, secondaryButtonBehavior: behavior)
+  }
+
+  // 미션이 걸린 알람을 끄거나 미션을 시작했을 때 — 재알람 예약 + 미션 대기 기록
+  static func armFollowUp(fromAlarmId alarmId: String, delaySeconds: Double) async {
+    guard let cfg = FTAlarmStore.config(alarmId), cfg.mission != "none" else { return }
+    // 이전 재알람이 남아 있으면 치운다(같은 사슬에 재알람은 하나만)
+    if let p = FTAlarmStore.pending, p.followUpId != alarmId, let old = UUID(uuidString: p.followUpId) {
+      try? AlarmManager.shared.cancel(id: old)
+      FTAlarmStore.remove(p.followUpId)
+    }
+    let followId = UUID()
+    var follow = cfg
+    follow.id = followId.uuidString
+    follow.label = cfg.label.isEmpty ? "미션을 끝내야 꺼져요" : cfg.label
+    do {
+      try await schedule(id: followId, cfg: follow, schedule: .fixed(Date().addingTimeInterval(delaySeconds)))
+    } catch {
+      NSLog("[FilltimeAlarm] 재알람 예약 실패: \(error)")
+    }
+    // 재알람으로 울린 일회성 알람의 설정은 더 이상 필요 없다
+    if alarmId != cfg.rootId { FTAlarmStore.remove(alarmId) }
+    FTAlarmStore.pending = FTPending(
+      rootId: cfg.rootId, followUpId: followId.uuidString, mission: cfg.mission,
+      level: cfg.level, label: cfg.label, createdAt: Date().timeIntervalSince1970 * 1000
+    )
+  }
+}
+
+// 시스템 알람 화면의 "끄기"
+@available(iOS 26.0, *)
+public struct FilltimeAlarmStopIntent: LiveActivityIntent {
+  public static var title: LocalizedStringResource = "필타임 알람 끄기"
+  public static var openAppWhenRun: Bool = false
+  @Parameter(title: "alarmId") public var alarmId: String
+  public init() {}
+  public init(alarmId: String) { self.alarmId = alarmId }
+  public func perform() async throws -> some IntentResult {
+    await FTAlarmEngine.armFollowUp(fromAlarmId: alarmId, delaySeconds: 60)
+    return .result()
+  }
+}
+
+// 시스템 알람 화면의 "미션 시작" — 앱을 연다
+@available(iOS 26.0, *)
+public struct FilltimeAlarmMissionIntent: LiveActivityIntent {
+  public static var title: LocalizedStringResource = "필타임 알람 미션 시작"
+  public static var openAppWhenRun: Bool = true
+  @Parameter(title: "alarmId") public var alarmId: String
+  public init() {}
+  public init(alarmId: String) { self.alarmId = alarmId }
+  public func perform() async throws -> some IntentResult {
+    await FTAlarmEngine.armFollowUp(fromAlarmId: alarmId, delaySeconds: 180)
+    return .result()
+  }
+}
+#endif
+
+// JS 에서 넘어오는 알람 예약 옵션
+struct FTScheduleOptions: Record {
+  @Field var id: String = ""
+  @Field var hour: Int = 7
+  @Field var minute: Int = 0
+  @Field var weekdays: [Int] = []       // 0=일 … 6=토, 비면 한 번만
+  @Field var label: String = ""
+  @Field var mission: String = "none"
+  @Field var level: Int = 1
+  @Field var snoozeMinutes: Int = 5
+  @Field var fireInSeconds: Double? = nil // 시험용: 지금부터 N초 뒤 한 번
+}
+
+public class FilltimeAlarmModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("FilltimeAlarm")
+
+    Function("isSupported") { () -> Bool in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) { return true }
+      #endif
+      return false
+    }
+
+    Function("authorizationStatus") { () -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) { return Self.statusString(AlarmManager.shared.authorizationState) }
+      #endif
+      return "unsupported"
+    }
+
+    AsyncFunction("requestAuthorization") { () async -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        do { return Self.statusString(try await AlarmManager.shared.requestAuthorization()) }
+        catch { return "denied" }
+      }
+      #endif
+      return "unsupported"
+    }
+
+    AsyncFunction("schedule") { (opts: FTScheduleOptions) async throws -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        guard let id = UUID(uuidString: opts.id) else { throw Exception(name: "BadId", description: "알람 id 가 UUID 가 아니에요") }
+        try? AlarmManager.shared.cancel(id: id)
+        let cfg = FTAlarmConfig(id: opts.id, label: opts.label, mission: opts.mission,
+                                level: max(1, min(3, opts.level)), snoozeMinutes: max(0, opts.snoozeMinutes),
+                                rootId: opts.id)
+        let schedule: Alarm.Schedule
+        if let secs = opts.fireInSeconds, secs > 0 {
+          schedule = .fixed(Date().addingTimeInterval(secs))
+        } else {
+          let time = Alarm.Schedule.Relative.Time(hour: opts.hour, minute: opts.minute)
+          let days = opts.weekdays.compactMap(Self.weekday)
+          schedule = .relative(.init(time: time, repeats: days.isEmpty ? .never : .weekly(days)))
+        }
+        try await FTAlarmEngine.schedule(id: id, cfg: cfg, schedule: schedule)
+        return opts.id
+      }
+      #endif
+      throw Exception(name: "Unsupported", description: "iOS 26 이상에서만 지원해요")
+    }
+
+    Function("cancel") { (id: String) in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
+        try? AlarmManager.shared.cancel(id: uuid)
+        FTAlarmStore.remove(id)
+      }
+      #endif
+    }
+
+    // OS 에 실제로 예약돼 있는 알람 — JS 목록과 맞춰 보는 데 쓴다
+    Function("list") { () -> [[String: String]] in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        let alarms = (try? AlarmManager.shared.alarms) ?? []
+        return alarms.map { ["id": $0.id.uuidString, "state": "\($0.state)"] }
+      }
+      #endif
+      return []
+    }
+
+    Function("getPendingMission") { () -> [String: Any]? in
+      guard let p = FTAlarmStore.pending else { return nil }
+      return ["rootId": p.rootId, "followUpId": p.followUpId, "mission": p.mission,
+              "level": p.level, "label": p.label, "createdAt": p.createdAt]
+    }
+
+    // 미션 화면을 보고 있는 동안 재알람을 뒤로 민다
+    AsyncFunction("extendFollowUp") { (seconds: Double) async in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *), let p = FTAlarmStore.pending, let cfg = FTAlarmStore.config(p.followUpId),
+         let uuid = UUID(uuidString: p.followUpId) {
+        try? AlarmManager.shared.cancel(id: uuid)
+        try? await FTAlarmEngine.schedule(id: uuid, cfg: cfg, schedule: .fixed(Date().addingTimeInterval(seconds)))
+      }
+      #endif
+    }
+
+    Function("completeMission") { () -> Bool in
+      guard let p = FTAlarmStore.pending else { return false }
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *), let uuid = UUID(uuidString: p.followUpId) {
+        try? AlarmManager.shared.cancel(id: uuid)
+      }
+      #endif
+      FTAlarmStore.remove(p.followUpId)
+      FTAlarmStore.pending = nil
+      return true
+    }
+  }
+
+  #if canImport(AlarmKit)
+  @available(iOS 26.0, *)
+  static func statusString(_ s: AlarmManager.AuthorizationState) -> String {
+    switch s {
+    case .authorized: return "authorized"
+    case .denied: return "denied"
+    default: return "notDetermined"
+    }
+  }
+
+  @available(iOS 26.0, *)
+  static func weekday(_ i: Int) -> Locale.Weekday? {
+    switch i {
+    case 0: return .sunday
+    case 1: return .monday
+    case 2: return .tuesday
+    case 3: return .wednesday
+    case 4: return .thursday
+    case 5: return .friday
+    case 6: return .saturday
+    default: return nil
+    }
+  }
+  #endif
+}

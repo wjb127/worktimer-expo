@@ -1,4 +1,5 @@
 export { default as TimerScreen } from './TimerScreen';
+export { default as AlarmScreen } from './AlarmScreen';
 export { default as HistoryScreen } from './HistoryScreen';
 export { default as StatsScreen } from './StatsScreen';
 export { default as SettingsScreen } from './SettingsScreen';

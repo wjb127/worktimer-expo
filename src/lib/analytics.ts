@@ -29,7 +29,11 @@ export type AnalyticsEvent =
   | 'premium_purchase_success'
   | 'onboarding_complete'
   | 'onboarding_skip'
-  | 'review_prompt_shown';
+  | 'review_prompt_shown'
+  // 알람 (1.1.0)
+  | 'alarm_saved'
+  | 'alarm_mission_open'
+  | 'alarm_mission_done';
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
 
