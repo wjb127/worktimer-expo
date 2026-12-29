@@ -56,7 +56,8 @@ const PARTS = table(140, 3, 13);
 const PAD = 56; // 링 밖으로 오로라가 뻗는 여백
 
 // 오로라 커튼 셰이더: 링 둘레에서 바깥으로 흔들리며 퍼지는 빛줄기. 지나간 만큼(lv) 밝게 켜진다.
-const AURORA = Skia.RuntimeEffect.Make(`
+// 셰이더는 처음 쓸 때 만든다(웹에서 CanvasKit 로드 실패 시 모듈 로드만으로 크래시하지 않게)
+const AURORA_SKSL = `
 uniform float2 c;
 uniform float R;
 uniform float lv;
@@ -85,7 +86,12 @@ half4 main(float2 p) {
   a += exp(-pow((r - (R - 12.0)) / 1.2, 2.0)) * 0.22;
   a = clamp(a, 0.0, 1.0);
   return half4(col * a, a);
-}`)!;
+}`;
+let auroraFx: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
+function getAurora() {
+  if (auroraFx === undefined) auroraFx = skiaAvailable ? Skia.RuntimeEffect.Make(AURORA_SKSL) : null;
+  return auroraFx;
+}
 
 /** 타이머 링 위에 겹쳐 그리는 오로라 궤도. 부모 상자(size×size) 안에 절대 위치로 넣는다. */
 export function AuroraRing({ size, progress, running, active = true }: { size: number; progress: number; running: boolean; active?: boolean }) {
@@ -184,11 +190,13 @@ export function AuroraRing({ size, progress, running, active = true }: { size: n
     return rec.finishRecordingAsPicture();
   }, [size]);
 
+  const aurora = getAurora();
+  if (!aurora) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -PAD, top: -PAD, width: W, height: W }}>
       <Canvas style={{ width: W, height: W }}>
         <Fill>
-          <Shader source={AURORA} uniforms={uniforms} />
+          <Shader source={aurora} uniforms={uniforms} />
         </Fill>
         <Picture picture={picture} />
       </Canvas>
@@ -205,9 +213,12 @@ export function SonicNebula({ width, height, ringing = false, active = true }: {
     ring.value = ringing ? 1 : 0;
     ringT.value = 0;
   }, [ringing, ring, ringT]);
-  useFrameCallback((f) => {
+  const ringCb = useFrameCallback((f) => {
     if (ring.value) ringT.value += Math.min(0.05, (f.timeSincePreviousFrame ?? 16) / 1000);
-  });
+  }, active && ringing);
+  useEffect(() => {
+    ringCb.setActive(active && ringing);
+  }, [active, ringing, ringCb]);
 
   const W = width;
   const H = height;

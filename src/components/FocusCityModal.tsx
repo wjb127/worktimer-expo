@@ -2,7 +2,7 @@
 // 그날 몰입한 시간만큼 빌딩이 솟는다. 손가락으로 돌리고(가로)·기울이고(세로)·두 손가락으로 확대한다.
 // 빌딩을 누르면 그날 기록이 위 카드에 뜬다.
 // 그리기: 프레임마다 UI 스레드에서 Skia Picture 를 새로 녹화한다(먼 빌딩부터 그리는 화가 알고리즘).
-// 경로·붓은 하나씩만 만들어 재사용해 프레임당 할당을 줄였다.
+// 경로·붓은 프레임마다 종류별로 하나씩만 만들고, 건물 루프 안에서는 그것을 재사용한다.
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import {
@@ -538,7 +538,7 @@ export default function FocusCityModal({ visible, onClose, year, yearData }: Pro
   useEffect(() => setPick(city.best), [city]);
   const onPick = (i: number) => {
     setPick(i);
-    Haptics.selectionAsync();
+    Haptics.selectionAsync().catch(() => {});
   };
   const thisYear = new Date().getFullYear();
   const ramp = rampStops();

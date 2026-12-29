@@ -27,6 +27,7 @@ interface Props {
   selectedId: string | null;
   focus: { lat: number; lon: number } | null; // 이 지점이 정면에 오게 돌린다
   subsolar: [number, number]; // [위도, 경도]
+  active?: boolean; // SkiaGlobe 와 속성을 맞추는 자리(SVG 지구본은 안 씀)
 }
 
 const clampPhi = (p: number) => Math.max(-70, Math.min(70, p));

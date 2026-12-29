@@ -73,6 +73,14 @@ const formatTime = (seconds: number): string => {
     .padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
+// 목표 시간 표기: 7시간, 6시간 30분처럼 30분 단위까지 그대로 보여준다
+const formatGoalHours = (seconds: number): string => {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  if (m === 0) return `${h}시간`;
+  return h > 0 ? `${h}시간 ${m}분` : `${m}분`;
+};
+
 const formatDate = (): string => {
   const today = new Date();
   const year = today.getFullYear();
@@ -450,7 +458,7 @@ export default function TimerScreen() {
             <Text style={styles.neonSub}>
               {isRunning
                 ? `이번 세션 ${formatTime(elapsedSeconds)}`
-                : `목표 ${Math.round((dailyGoalSeconds || 8 * 3600) / 3600)}시간 중 ${Math.min(100, Math.round((todayLive / (dailyGoalSeconds || 8 * 3600)) * 100))}%`}
+                : `목표 ${formatGoalHours(dailyGoalSeconds || 8 * 3600)} 중 ${Math.min(100, Math.round((todayLive / (dailyGoalSeconds || 8 * 3600)) * 100))}%`}
             </Text>
           </View>
           <TouchableOpacity onPress={handleStartStop} activeOpacity={0.85} style={styles.neonBtnShadow}>

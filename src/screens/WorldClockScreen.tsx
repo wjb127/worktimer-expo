@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import AppModal from '../components/AppModal';
 import * as Haptics from 'expo-haptics';
@@ -79,6 +80,7 @@ export default function WorldClockScreen() {
 
   const globeSize = Math.min(width - 32, 380);
   const GlobeView = skiaAvailable ? SkiaGlobe : Globe;
+  const focused = useIsFocused();
   const st = selected ? cityTime(selected, now) : null;
 
   return (
@@ -94,6 +96,7 @@ export default function WorldClockScreen() {
           selectedId={selected?.id ?? null}
           focus={selected ? { lat: selected.lat, lon: selected.lon } : null}
           subsolar={subsolar}
+          active={focused}
         />
       </View>
 

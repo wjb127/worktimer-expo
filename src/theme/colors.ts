@@ -132,10 +132,20 @@ const GLASS_HEAT = ['#0F5E5A', '#0F7A70', '#12A58C', '#18C9A4', '#18E0B5', '#6FE
 // 네온 히트 스케일: 보라 → 남색 → 시안
 const NEON_HEAT = ['#2B1460', '#3A1C8C', '#4B2BC0', '#5B3DF0', '#7A5CFF', '#3FA9FF', '#22D3FF', '#5CFFF0'];
 
+// 기본(basic) 값 스냅샷 — applyTheme 을 다시 부를 때 이전 테마 값이 남지 않게 먼저 되돌린다
+const DEFAULT_HEAT = [...heatScale];
+const DEFAULT_TOKENS = { heatEmpty, heatBandLine, heatEmptyAlt, darkBase };
+
 // 화면 모듈을 불러오기 전에 한 번 호출한다.
 export function applyTheme(name: ThemeName) {
   themeName = name;
   Object.assign(colors, name === 'glass' ? GLASS : name === 'neon' ? NEON : BASIC);
+  heatEmpty = DEFAULT_TOKENS.heatEmpty;
+  heatBandLine = DEFAULT_TOKENS.heatBandLine;
+  heatEmptyAlt = DEFAULT_TOKENS.heatEmptyAlt;
+  darkBase = DEFAULT_TOKENS.darkBase;
+  heatScale.splice(0, heatScale.length, ...DEFAULT_HEAT);
+  Object.assign(glassGradients, GLASS_GRADIENTS);
   if (name === 'glass') {
     heatEmpty = 'rgba(255,255,255,0.10)';
     heatBandLine = 'rgba(255,255,255,0.26)';

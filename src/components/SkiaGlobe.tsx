@@ -28,6 +28,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { colors, themeName } from '../theme/colors';
+import { skiaAvailable } from '../lib/skiaReady';
 import type { City } from '../lib/worldClock';
 
 // 네이티브는 require 가 숫자(에셋 ID), 웹은 { uri } 객체라 웹이면 주소만 넘긴다
@@ -132,9 +133,16 @@ half4 main(float2 pos) {
 }
 `;
 
-const EFFECT = Skia.RuntimeEffect.Make(SKSL);
+// 셰이더는 처음 그릴 때 만든다(웹에서 CanvasKit 로드 실패 시 모듈 로드만으로 크래시하지 않게)
+let globeFx: ReturnType<typeof Skia.RuntimeEffect.Make> | undefined;
+function getEffect() {
+  if (globeFx === undefined) {
+    globeFx = skiaAvailable ? Skia.RuntimeEffect.Make(SKSL) : null;
+    if (skiaAvailable && !globeFx) console.warn('[SkiaGlobe] 셰이더 컴파일 실패');
+  }
+  return globeFx;
+}
 const SAMPLING = { filter: FilterMode.Linear, mipmap: MipmapMode.None };
-if (!EFFECT) console.warn('[SkiaGlobe] 셰이더 컴파일 실패');
 
 function hexRgb(hex: string): [number, number, number] {
   const h = hex.replace('#', '');
@@ -186,6 +194,7 @@ interface Props {
   selectedId: string | null;
   focus: { lat: number; lon: number } | null;
   subsolar: [number, number]; // [위도, 경도]
+  active?: boolean; // false 면 회전·셰이더 갱신을 멈춘다(다른 탭)
 }
 
 interface Mark {
@@ -195,7 +204,7 @@ interface Mark {
   label: boolean;
 }
 
-export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar }: Props) {
+export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar, active = true }: Props) {
   const day = useImage(DAY_TEX);
   const night = useImage(NIGHT_TEX);
 
@@ -238,7 +247,8 @@ export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar }:
     lastTouch.value = Date.now() + 3000;
   }, [focus?.lat, focus?.lon]);
 
-  useFrameCallback((f) => {
+  // 다른 탭으로 가면(active=false) 프레임 콜백을 멈춰 GPU·배터리를 아낀다
+  const frameCb = useFrameCallback((f) => {
     'worklet';
     const dt = Math.min(0.05, (f.timeSincePreviousFrame ?? 16) / 1000);
     clock.value += dt;
@@ -260,7 +270,10 @@ export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar }:
     lon0.value = wrap180(lon0.value + vel.value * dt);
     // 기울기는 천천히 원래 자리로
     lat0.value += (tiltHome.value - lat0.value) * (1 - Math.exp(-dt * 1.2));
-  });
+  }, active);
+  useEffect(() => {
+    frameCb.setActive(active);
+  }, [active, frameCb]);
 
   const degPerPx = 57.3 / R;
   const pan = useMemo(
@@ -378,6 +391,7 @@ export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar }:
   }, [home?.id, dest?.id, C, R]);
   const dashPhase = useDerivedValue(() => -clock.value * 28);
 
+  const EFFECT = getEffect();
   if (!EFFECT || !day || !night) {
     return <View style={{ width: size, height: size }} />;
   }
