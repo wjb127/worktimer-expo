@@ -8,6 +8,9 @@ const FILES: Record<AlarmSoundId, number> = {
   ft_dawn: require('../../assets/sounds/ft_dawn.m4a'),
   ft_bell: require('../../assets/sounds/ft_bell.m4a'),
   ft_tick: require('../../assets/sounds/ft_tick.m4a'),
+  ft_morning: require('../../assets/sounds/ft_morning.m4a'),
+  ft_sunrise: require('../../assets/sounds/ft_sunrise.m4a'),
+  ft_kalimba: require('../../assets/sounds/ft_kalimba.m4a'),
 };
 
 // 미리듣기 — 한 번에 하나만 재생한다
