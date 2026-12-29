@@ -14,6 +14,8 @@ import { apiListSessions } from '../../lib/api/sessions';
 import { formatDateString, parseLocalDate } from '../../lib/dateUtils';
 import { colors, getHeatColor } from '../../theme/colors';
 import LoadErrorView from '../../components/LoadErrorView';
+import FocusCityModal from '../../components/FocusCityModal';
+import { skiaAvailable } from '../../lib/skiaReady';
 
 const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -40,6 +42,7 @@ export default function HeatmapView() {
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [showYearPicker, setShowYearPicker] = useState(false);
+  const [showCity, setShowCity] = useState(false);
   // 스크롤 방향: 세로(2주씩 아래로) / 가로(주=열, 깃허브식 좌우 스크롤)
   const [orientation, setOrientation] = useState<'vertical' | 'horizontal'>(
     'vertical',
@@ -220,6 +223,16 @@ export default function HeatmapView() {
             {orientation === 'vertical' ? '가로' : '세로'}
           </Text>
         </TouchableOpacity>
+        {skiaAvailable && !loadError && (
+          <TouchableOpacity
+            style={styles.orientBtn}
+            onPress={() => setShowCity(true)}
+            accessibilityLabel="3D 도시로 보기"
+          >
+            <Ionicons name="business" size={17} color={colors.primary} />
+            <Text style={styles.orientText}>3D 도시</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           style={styles.yearSelector}
           onPress={() => setShowYearPicker(true)}
@@ -357,6 +370,15 @@ export default function HeatmapView() {
         </View>
       </ScrollView>
         </>
+      )}
+
+      {skiaAvailable && (
+        <FocusCityModal
+          visible={showCity}
+          onClose={() => setShowCity(false)}
+          year={selectedYear}
+          yearData={yearData}
+        />
       )}
 
       {/* 연도 선택 모달 */}
