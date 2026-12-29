@@ -4,6 +4,7 @@ import { registerWidgetTaskHandler } from 'react-native-android-widget';
 
 import { widgetTaskHandler } from './src/widgets/widget-task-handler';
 import { bootTheme } from './src/theme/themeStore';
+import { loadSkia } from './src/lib/skiaReady';
 
 // Android 홈화면 위젯 태스크 핸들러 — OS가 headless로 앱을 깨울 때 실행되므로
 // 루트 컴포넌트 등록 전에 등록해야 한다. registerWidgetTaskHandler는 순수
@@ -18,7 +19,8 @@ registerWidgetTaskHandler(widgetTaskHandler);
 function Boot() {
   const [App, setApp] = useState<ComponentType | null>(null);
   useEffect(() => {
-    bootTheme().finally(() => {
+    // loadSkia: 네이티브는 즉시 끝나고, 웹만 CanvasKit 을 불러온다(skiaReady.web.ts).
+    Promise.all([bootTheme(), loadSkia()]).finally(() => {
       setApp(() => require('./App').default);
     });
   }, []);

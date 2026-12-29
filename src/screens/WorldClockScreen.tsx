@@ -4,7 +4,10 @@ import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AppModal from '../components/AppModal';
+import * as Haptics from 'expo-haptics';
 import Globe from '../components/Globe';
+import SkiaGlobe from '../components/SkiaGlobe';
+import { skiaAvailable } from '../lib/skiaReady';
 import { colors } from '../theme/colors';
 import {
   CITY_CATALOG,
@@ -46,6 +49,11 @@ export default function WorldClockScreen() {
   const selected = cities.find((c) => c.id === selectedId) ?? cities[0] ?? null;
   const subsolar = subsolarPoint(now);
 
+  // 도시를 고를 때 짧은 진동
+  const select = (id: string) => {
+    setSelectedId(id);
+    Haptics.selectionAsync().catch(() => {});
+  };
   const update = (next: string[]) => {
     setIds(next);
     saveCityIds(next).catch(() => {});
@@ -53,7 +61,7 @@ export default function WorldClockScreen() {
   const move = (dir: 1 | -1) => {
     if (!selected || cities.length === 0) return;
     const i = cities.findIndex((c) => c.id === selected.id);
-    setSelectedId(cities[(i + dir + cities.length) % cities.length].id);
+    select(cities[(i + dir + cities.length) % cities.length].id);
   };
   const remove = (c: City) =>
     Alert.alert(`${c.name} 삭제`, '내 도시 목록에서 뺄까요?', [
@@ -70,6 +78,7 @@ export default function WorldClockScreen() {
     ]);
 
   const globeSize = Math.min(width - 32, 380);
+  const GlobeView = skiaAvailable ? SkiaGlobe : Globe;
   const st = selected ? cityTime(selected, now) : null;
 
   return (
@@ -78,7 +87,8 @@ export default function WorldClockScreen() {
       <Text style={styles.title}>세계시계</Text>
 
       <View style={styles.globeWrap}>
-        <Globe
+        {/* Skia 셰이더 지구본. 웹에서 CanvasKit 을 못 불러오면 SVG 지구본으로 대체 */}
+        <GlobeView
           size={globeSize}
           cities={cities}
           selectedId={selected?.id ?? null}
@@ -119,7 +129,7 @@ export default function WorldClockScreen() {
           <TouchableOpacity
             key={c.id}
             style={[styles.row, on && styles.rowOn]}
-            onPress={() => setSelectedId(c.id)}
+            onPress={() => select(c.id)}
             onLongPress={() => remove(c)}
             accessibilityLabel={`${c.name} ${pad2(t.hour)}시 ${pad2(t.minute)}분, 길게 누르면 삭제`}
           >
