@@ -11,6 +11,9 @@ let started: Promise<boolean> | null = null;
 // 배너 단위 ID — EAS env 로 넣는다. 개발 빌드는 구글 테스트 ID, 출시 빌드에 값이 없으면 광고를 띄우지 않는다
 // (테스트 광고가 스토어 빌드에 나가면 정책 위반).
 export function bannerUnitId(): string | null {
+  // 내 폰에 까는 로컬 Release 빌드는 EXPO_PUBLIC_FORCE_TEST_ADS=1 로 번들해 테스트 광고만 받는다
+  // (본인 기기에서 실광고 노출·클릭 = 무효 트래픽 위험)
+  if (process.env.EXPO_PUBLIC_FORCE_TEST_ADS === '1') return TestIds.ADAPTIVE_BANNER;
   const id =
     Platform.OS === 'ios'
       ? process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS

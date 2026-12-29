@@ -2,7 +2,7 @@
 // google-services.json: public repo라 gitignore — EAS 빌드에선 file-type env
 // GOOGLE_SERVICES_JSON이 임시 경로로 주입되고, 로컬 prebuild에선 리포 루트 파일 사용.
 
-// AdMob 앱 ID — 실제 값은 EAS env(ADMOB_IOS_APP_ID / ADMOB_ANDROID_APP_ID)로 넣는다.
+// AdMob 앱 ID — 실제 값은 EAS env(ADMOB_IOS_APP_ID / ADMOB_ANDROID_APP_ID, production·preview 등록됨 2026-12-30)로 넣는다.
 // 없으면 구글 공식 샘플(테스트) 앱 ID. ⚠️ 샘플 ID 로 스토어에 내면 수익 0 — 출시 전 실제 값 필수.
 // iOS 는 앱 ID 가 비면 실행 즉시 크래시하므로 빈 값 대신 샘플이라도 넣어 둔다.
 const ADMOB_SAMPLE_IOS = "ca-app-pub-3940256099942544~1458002511";
