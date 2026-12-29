@@ -228,7 +228,7 @@ function CityCanvas({ city, width, height, onPick }: {
   const W = width;
   const H = height;
   const n = city.n;
-  const { gx, gz, hu, r, g, b, kind, hours } = city;
+  const { gx, gz, hu, r, g, b, kind } = city;
 
   const picture = useDerivedValue(() => {
     const rec = Skia.PictureRecorder();
@@ -418,28 +418,11 @@ function CityCanvas({ city, width, height, onPick }: {
         const sv = Math.pow(sdot, 26) * (0.7 + 0.3 * Math.sin(t * 2 + i + fi));
         if (sv > 0.12) {
           const sc = hsl(hue, 1, 0.82);
-          shine.setColor(Float32Array.of(sc[0], sc[1], sc[2], sv * 0.5));
+          shine.setColor(Float32Array.of(sc[0], sc[1], sc[2], sv * 0.25));
           cv.drawPath(path, shine);
           const bc = hsl(hue, 1, 0.72);
-          bloom.setColor(Float32Array.of(bc[0], bc[1], bc[2], Math.min(1, sv * 0.8)));
+          bloom.setColor(Float32Array.of(bc[0], bc[1], bc[2], Math.min(1, sv * 0.3)));
           cv.drawPath(path, bloom);
-        }
-      }
-      // 높은 크리스탈 끝에서 가끔 별빛이 반짝인다
-      if (hours[i] > 3 && local >= 1) {
-        const tw = Math.sin(t * 1.3 + i * 7.13);
-        if (tw > 0.9) {
-          const L = 4 + (tw - 0.9) * 110;
-          const d = L * 0.38;
-          glint.setColor(Float32Array.of(0.95, 0.91, 1, Math.min(1, (tw - 0.9) * 14)));
-          glint.setStrokeWidth(1.2);
-          cv.drawLine(apx - L, apy, apx + L, apy, glint);
-          cv.drawLine(apx, apy - L, apx, apy + L, glint);
-          glint.setStrokeWidth(0.8);
-          cv.drawLine(apx - d, apy - d, apx + d, apy + d, glint);
-          cv.drawLine(apx + d, apy - d, apx - d, apy + d, glint);
-          cv.drawCircle(apx, apy, 1.4, glint);
-          glint.setStrokeWidth(1.2);
         }
       }
     }
