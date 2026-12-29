@@ -59,6 +59,7 @@
         }
       ],
       "./plugins/withMediaWriteOnly",
+      "./plugins/withSceneDelegate",
       [
         "expo-camera",
         {
