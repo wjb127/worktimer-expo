@@ -375,7 +375,7 @@ function CityCanvas({ city, width, height, onPick }: {
     .onChange((e) => {
       yaw.value += e.changeX * 0.008;
       vel.value = e.changeX * 0.008;
-      pitch.value = Math.max(0.3, Math.min(1.45, pitch.value - e.changeY * 0.004));
+      pitch.value = Math.max(0.3, Math.min(1.45, pitch.value + e.changeY * 0.004));
     })
     .onFinalize(() => {
       dragging.value = false;
