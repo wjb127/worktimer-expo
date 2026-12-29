@@ -8,6 +8,7 @@ import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'r
 import {
   Canvas,
   BlendMode,
+  BlurStyle,
   LinearGradient,
   Picture,
   RadialGradient,
@@ -51,10 +52,39 @@ function rampStops(): string[] {
 }
 const SKY_COLORS: [string, string, string] = ['#0A0626', '#140B3C', '#05030F'];
 const GLOW = '#B04FFF';
-// 유리 빌딩: 면은 많이 비치고 모서리만 빛난다 — 뒤 빌딩·별빛이 겹쳐 보인다
-const BACK_ALPHA = 0.14;
-const SIDE_ALPHA = 0.3;
-const TOP_ALPHA = 0.42;
+// 크리스탈 기둥: 육각 기둥 + 뾰족한 끝. 면은 비치고 모서리에 무지개 빛이 돈다.
+const TIP = 0.55; // 끝 높이(낮은 기둥은 더 짧게)
+// 빛 방향(화면 공간)과 반사광 기준 방향
+const LN = Math.hypot(0.45, 0.7, 0.55);
+const LX = -0.45 / LN;
+const LY = 0.7 / LN;
+const LZ = -0.55 / LN;
+const HN = Math.hypot(LX, LY, LZ - 1);
+const HX = LX / HN;
+const HY = LY / HN;
+const HZ = (LZ - 1) / HN;
+
+// 무지개 빛을 보라 계열(하늘~보라~분홍)로 좁힌다
+function gemHue(deg: number): number {
+  'worklet';
+  return 260 + 70 * Math.sin((deg * Math.PI) / 180);
+}
+function hsl(hDeg: number, s: number, l: number): [number, number, number] {
+  'worklet';
+  const h = ((((hDeg % 360) + 360) % 360) / 360);
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const ch = (tt: number) => {
+    let x = tt;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  return [ch(h + 1 / 3), ch(h), ch(h - 1 / 3)];
+}
 
 function hexRgb(h: string): [number, number, number] {
   const m = h.match(/^#([0-9a-f]{6})$/i);
@@ -241,98 +271,175 @@ function CityCanvas({ city, width, height, onPick }: {
     const edge = Skia.Paint();
     edge.setAntiAlias(true);
     edge.setStyle(1);
-    edge.setStrokeWidth(0.8);
     const glint = Skia.Paint();
     glint.setAntiAlias(true);
     glint.setStrokeWidth(1.2);
     glint.setBlendMode(BlendMode.Plus);
+    // 반사광: 더하기 합성 + 흐림으로 보석이 번쩍이며 번지게
+    const shine = Skia.Paint();
+    shine.setAntiAlias(true);
+    shine.setBlendMode(BlendMode.Plus);
+    const bloom = Skia.Paint();
+    bloom.setAntiAlias(true);
+    bloom.setBlendMode(BlendMode.Plus);
+    bloom.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, 3, true));
+    const beam = Skia.Paint();
+    beam.setAntiAlias(true);
+    beam.setStyle(1);
+    beam.setBlendMode(BlendMode.Plus);
     const path = Skia.Path.Make();
-    const px: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
-    const py: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
-    const pz: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
-    const SIDES = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-    const SHADE = [0.55, 0.78, 0.55, 0.78];
-    const fill = (fc: number[], s: number, i: number, a: number) => {
+    // 육각 크리스탈: 바닥 6점, 어깨 6점, 끝 1점
+    const bx: number[] = new Array(6).fill(0);
+    const by: number[] = new Array(6).fill(0);
+    const tx: number[] = new Array(6).fill(0);
+    const ty: number[] = new Array(6).fill(0);
+    // 면 12개(옆 6 + 끝 6)의 화면 공간 법선
+    const fnx: number[] = new Array(12).fill(0);
+    const fny: number[] = new Array(12).fill(0);
+    const fnz: number[] = new Array(12).fill(0);
+    const RAD = 0.42;
+    const AP = RAD * Math.cos(Math.PI / 6); // 중심에서 옆면까지 거리
+    const yawDeg = yaw.value * 140;
+    const face = (fi: number) => {
       path.rewind();
-      path.moveTo(px[fc[0]], py[fc[0]]);
-      path.lineTo(px[fc[1]], py[fc[1]]);
-      path.lineTo(px[fc[2]], py[fc[2]]);
-      path.lineTo(px[fc[3]], py[fc[3]]);
+      if (fi < 6) {
+        const k2 = (fi + 1) % 6;
+        path.moveTo(bx[fi], by[fi]);
+        path.lineTo(bx[k2], by[k2]);
+        path.lineTo(tx[k2], ty[k2]);
+        path.lineTo(tx[fi], ty[fi]);
+      } else {
+        const k = fi - 6;
+        const k2 = (k + 1) % 6;
+        path.moveTo(tx[k], ty[k]);
+        path.lineTo(tx[k2], ty[k2]);
+        path.lineTo(apx, apy);
+      }
       path.close();
-      paint.setColor(Float32Array.of(Math.min(1, r[i] * s), Math.min(1, g[i] * s), Math.min(1, b[i] * s), kind[i] === 2 ? 0.4 : a));
-      cv.drawPath(path, paint);
     };
+    let apx = 0;
+    let apy = 0;
 
-    for (let k = 0; k < n; k++) {
-      const i = order[k];
-      const x0 = OX + gx[i] * S;
-      const z0 = OZ - gz[i] * S;
-      const x1 = x0 + CELL;
-      const z1 = z0 + CELL;
+    for (let kk = 0; kk < n; kk++) {
+      const i = order[kk];
+      const x = OX + gx[i] * S + 0.5;
+      const z = OZ - gz[i] * S + 0.5;
+      if (kind[i] !== 1) {
+        // 빈 날: 바닥에 옅은 육각 자리만
+        path.rewind();
+        for (let q = 0; q < 6; q++) {
+          const a = Math.PI / 6 + (q * Math.PI) / 3;
+          const p = proj(x + 0.34 * Math.cos(a), 0.02, z + 0.34 * Math.sin(a), cyaw, syaw, cp, sp, f0, cx0, cy0);
+          if (q === 0) path.moveTo(p[0], p[1]);
+          else path.lineTo(p[0], p[1]);
+        }
+        path.close();
+        paint.setColor(kind[i] === 2 ? Float32Array.of(0.16, 0.12, 0.31, 0.22) : Float32Array.of(0.43, 0.31, 0.78, 0.26));
+        cv.drawPath(path, paint);
+        continue;
+      }
       // 1월 빌딩부터 차례로 솟는다
       const local = Math.max(0, Math.min(1, gr * 1.4 - (i / n) * 0.4));
       const e = 1 - Math.pow(1 - local, 3);
-      const h = kind[i] === 1 ? Math.max(0.05, hu[i] * (0.15 + 0.85 * e)) : hu[i];
-      const X = [x0, x1, x1, x0];
-      const Z = [z0, z0, z1, z1];
-      for (let q = 0; q < 8; q++) {
-        const p = proj(X[q % 4], q < 4 ? 0 : h, Z[q % 4], cyaw, syaw, cp, sp, f0, cx0, cy0);
-        px[q] = p[0];
-        py[q] = p[1];
-        pz[q] = p[2];
+      const h = Math.max(0.05, hu[i] * (0.15 + 0.85 * e));
+      const tip = TIP * Math.min(1, 0.4 + h / 2);
+      for (let q = 0; q < 6; q++) {
+        const a = Math.PI / 6 + (q * Math.PI) / 3;
+        const vx = x + RAD * Math.cos(a);
+        const vz = z + RAD * Math.sin(a);
+        const p0 = proj(vx, 0, vz, cyaw, syaw, cp, sp, f0, cx0, cy0);
+        const p1 = proj(vx, h, vz, cyaw, syaw, cp, sp, f0, cx0, cy0);
+        bx[q] = p0[0];
+        by[q] = p0[1];
+        tx[q] = p1[0];
+        ty[q] = p1[1];
       }
-      if (kind[i] === 1) {
-        // 마주 보는 두 면 중 가까운 쪽만 보인다
-        const d = SIDES.map((fc) => pz[fc[0]] + pz[fc[1]] + pz[fc[2]] + pz[fc[3]]);
-        const a = d[0] < d[2] ? 0 : 2;
-        const c = d[1] < d[3] ? 1 : 3;
-        const first = d[a] > d[c] ? a : c;
-        const second = first === a ? c : a;
-        // 유리라서 뒷면도 비친다: 먼 두 면을 먼저 옅게 그린다
-        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.6 + 0.25), Math.min(1, g[i] * 1.6 + 0.2), Math.min(1, b[i] * 1.4 + 0.35), 0.22));
-        for (const fi of [(a + 2) % 4, (c + 2) % 4]) {
-          fill(SIDES[fi], SHADE[fi], i, BACK_ALPHA);
-          cv.drawPath(path, edge);
+      const apex = proj(x, h + tip, z, cyaw, syaw, cp, sp, f0, cx0, cy0);
+      apx = apex[0];
+      apy = apex[1];
+      // 면 법선(월드) → 화면 공간
+      const tl = Math.sqrt(tip * tip + AP * AP);
+      for (let fi = 0; fi < 12; fi++) {
+        const a = Math.PI / 6 + (((fi % 6) + 0.5) * Math.PI) / 3;
+        let wx = Math.cos(a);
+        let wy = 0;
+        let wz = Math.sin(a);
+        if (fi >= 6) {
+          wx *= tip / tl;
+          wz *= tip / tl;
+          wy = AP / tl;
         }
-        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.8 + 0.25), Math.min(1, g[i] * 1.8 + 0.2), Math.min(1, b[i] * 1.6 + 0.35), 0.5));
-        for (const fi of [first, second]) {
-          fill(SIDES[fi], SHADE[fi], i, SIDE_ALPHA);
-          cv.drawPath(path, edge);
-          // 창문 불빛: 2시간 넘은 빌딩만, 층마다 깜빡이며 켜진다
-          if (hours[i] > 2 && local >= 1) {
-            const fc = SIDES[fi];
-            const rows = Math.min(6, Math.floor(h / 1.3));
-            paint.setColor(Float32Array.of(1, 0.94, 0.78, 0.9));
-            for (let row = 0; row < rows; row++) {
-              const seed = Math.abs(Math.sin(i * 12.9898 + row * 78.233 + fi * 3.1) * 43758.5453) % 1;
-              if (seed < 0.45 + 0.25 * Math.sin(t / 1.8 + i + row)) continue;
-              const kk = ((row + 0.5) / rows) * 0.9 + 0.05;
-              const lx = px[fc[0]] + (px[fc[3]] - px[fc[0]]) * kk;
-              const ly = py[fc[0]] + (py[fc[3]] - py[fc[0]]) * kk;
-              const rx = px[fc[1]] + (px[fc[2]] - px[fc[1]]) * kk;
-              const ry = py[fc[1]] + (py[fc[2]] - py[fc[1]]) * kk;
-              cv.drawCircle((lx + rx) / 2, (ly + ry) / 2, 1.1, paint);
-            }
-          }
-        }
+        const ncx = wx * cyaw - wz * syaw;
+        const ncz = wx * syaw + wz * cyaw;
+        fny[fi] = wy * cp + ncz * sp;
+        fnz[fi] = ncz * cp - wy * sp;
+        fnx[fi] = ncx;
       }
-      fill([4, 5, 6, 7], kind[i] === 1 ? 1.2 : 1, i, kind[i] === 1 ? TOP_ALPHA : 1);
-      if (kind[i] === 1) {
-        // 옥상 테두리를 밝게 그어 빛나는 유리 느낌
-        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.8 + 0.2), Math.min(1, g[i] * 1.8 + 0.2), Math.min(1, b[i] * 1.6 + 0.3), 0.9));
+      const cr = r[i];
+      const cg = g[i];
+      const cb = b[i];
+      // 유리라 뒷면도 비친다: 등진 면을 먼저 옅게
+      edge.setStrokeWidth(0.6);
+      edge.setColor(Float32Array.of(Math.min(1, cr * 1.6 + 0.16), Math.min(1, cg * 1.6 + 0.16), Math.min(1, cb * 1.6 + 0.16), 0.2));
+      for (let fi = 0; fi < 12; fi++) {
+        if (fnz[fi] < 0) continue;
+        const hue = gemHue(Math.atan2(fny[fi], fnx[fi]) * 57.3 + yawDeg + i * 9 + t * 30 + 90);
+        const c = hsl(hue, 0.9, 0.7);
+        face(fi);
+        paint.setColor(Float32Array.of(c[0], c[1], c[2], 0.07));
+        cv.drawPath(path, paint);
         cv.drawPath(path, edge);
-        // 높은 빌딩 옥상에서 가끔 별빛이 반짝인다
-        if (hours[i] > 3 && local >= 1) {
-          const tw = Math.sin(t * 1.3 + i * 7.13);
-          if (tw > 0.93) {
-            const sx = (px[4] + px[5] + px[6] + px[7]) / 4;
-            const sy = (py[4] + py[5] + py[6] + py[7]) / 4;
-            const L = 3 + (tw - 0.93) * 120;
-            glint.setColor(Float32Array.of(1, 0.92, 1, Math.min(1, (tw - 0.93) * 18)));
-            cv.drawLine(sx - L, sy, sx + L, sy, glint);
-            cv.drawLine(sx, sy - L, sx, sy + L, glint);
-            cv.drawCircle(sx, sy, 1.6, glint);
-          }
+      }
+      // 속에서 올라오는 빛 줄기
+      const b0 = proj(x, 0, z, cyaw, syaw, cp, sp, f0, cx0, cy0);
+      const b1 = proj(x, h + tip * 0.7, z, cyaw, syaw, cp, sp, f0, cx0, cy0);
+      beam.setStrokeWidth(Math.max(0.8, (f0 / b0[2]) * 0.16));
+      beam.setColor(Float32Array.of(Math.min(1, cr * 1.6 + 0.32), Math.min(1, cg * 1.6 + 0.32), Math.min(1, cb * 1.6 + 0.32), 0.3));
+      cv.drawLine(b0[0], b0[1], b1[0], b1[1], beam);
+      // 마주 보는 면: 빛 받은 만큼 밝게, 모서리에 무지개(분산) 빛
+      edge.setStrokeWidth(0.9);
+      for (let fi = 0; fi < 12; fi++) {
+        const vx = fnx[fi];
+        const vy = fny[fi];
+        const vz = fnz[fi];
+        if (vz >= 0) continue;
+        const isTip = fi >= 6;
+        const lam = Math.max(0, vx * LX + vy * LY + vz * LZ);
+        const fres = 1 - Math.abs(vz);
+        const hue = gemHue(Math.atan2(vy, vx) * 57.3 + yawDeg + i * 9 + t * 30);
+        const m = (isTip ? 1.3 : 0.9) * (0.5 + 0.7 * lam);
+        face(fi);
+        paint.setColor(Float32Array.of(Math.min(1, cr * m + 0.06), Math.min(1, cg * m + 0.06), Math.min(1, cb * m + 0.06), isTip ? 0.5 : 0.3));
+        cv.drawPath(path, paint);
+        const ec = hsl(hue, 1, 0.74);
+        edge.setColor(Float32Array.of(ec[0], ec[1], ec[2], 0.3 + 0.6 * fres));
+        cv.drawPath(path, edge);
+        const sdot = Math.max(0, vx * HX + vy * HY + vz * HZ);
+        const sv = Math.pow(sdot, 26) * (0.7 + 0.3 * Math.sin(t * 2 + i + fi));
+        if (sv > 0.12) {
+          const sc = hsl(hue, 1, 0.82);
+          shine.setColor(Float32Array.of(sc[0], sc[1], sc[2], sv * 0.5));
+          cv.drawPath(path, shine);
+          const bc = hsl(hue, 1, 0.72);
+          bloom.setColor(Float32Array.of(bc[0], bc[1], bc[2], Math.min(1, sv * 0.8)));
+          cv.drawPath(path, bloom);
+        }
+      }
+      // 높은 크리스탈 끝에서 가끔 별빛이 반짝인다
+      if (hours[i] > 3 && local >= 1) {
+        const tw = Math.sin(t * 1.3 + i * 7.13);
+        if (tw > 0.9) {
+          const L = 4 + (tw - 0.9) * 110;
+          const d = L * 0.38;
+          glint.setColor(Float32Array.of(0.95, 0.91, 1, Math.min(1, (tw - 0.9) * 14)));
+          glint.setStrokeWidth(1.2);
+          cv.drawLine(apx - L, apy, apx + L, apy, glint);
+          cv.drawLine(apx, apy - L, apx, apy + L, glint);
+          glint.setStrokeWidth(0.8);
+          cv.drawLine(apx - d, apy - d, apx + d, apy + d, glint);
+          cv.drawLine(apx + d, apy - d, apx - d, apy + d, glint);
+          cv.drawCircle(apx, apy, 1.4, glint);
+          glint.setStrokeWidth(1.2);
         }
       }
     }
@@ -353,7 +460,7 @@ function CityCanvas({ city, width, height, onPick }: {
     const pi = picked.value;
     if (pi >= 0 && pi < n && kind[pi] === 1 && gr > 0.6) {
       const k = (t % 1.8) / 1.8;
-      const top = proj(OX + gx[pi] * S + 0.5, hu[pi] + 0.4, OZ - gz[pi] * S + 0.5, cyaw, syaw, cp, sp, f0, cx0, cy0);
+      const top = proj(OX + gx[pi] * S + 0.5, hu[pi] + TIP + 0.4, OZ - gz[pi] * S + 0.5, cyaw, syaw, cp, sp, f0, cx0, cy0);
       const ring = Skia.Paint();
       ring.setAntiAlias(true);
       ring.setStyle(1);
@@ -400,7 +507,7 @@ function CityCanvas({ city, width, height, onPick }: {
       if (kind[i] !== 1) continue;
       const x = OX + gx[i] * S + 0.5;
       const z = OZ - gz[i] * S + 0.5;
-      const top = proj(x, hu[i], z, cyaw, syaw, cp, sp, f0, W / 2, H * CY);
+      const top = proj(x, hu[i] + TIP, z, cyaw, syaw, cp, sp, f0, W / 2, H * CY);
       const base = proj(x, 0, z, cyaw, syaw, cp, sp, f0, W / 2, H * CY);
       // 꼭대기~바닥 선분까지 거리
       const vx = base[0] - top[0];
