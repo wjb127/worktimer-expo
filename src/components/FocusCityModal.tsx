@@ -443,8 +443,9 @@ export default function FocusCityModal({ visible, onClose, year, yearData }: Pro
   const thisYear = new Date().getFullYear();
   const ramp = rampStops();
 
+  // fullScreen 방식은 닫을 때 뒤 화면 위쪽 레이아웃이 어긋나서, 뒤 화면을 그대로 두고 덮는 방식으로 띄운다
   return (
-    <AppModal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <AppModal visible={visible} transparent statusBarTranslucent animationType="slide" onRequestClose={onClose}>
       <GestureHandlerRootView style={[styles.root, { backgroundColor: SKY_COLORS[2] }]}>
         <View style={[styles.top, { paddingTop: insets.top + 10 }]}>
           <View style={{ flex: 1 }}>
