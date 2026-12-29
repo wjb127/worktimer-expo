@@ -22,6 +22,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'react-native';
 import { hasReferencePhoto, referencePhoto, saveReferencePhoto } from '../lib/alarmPhotos';
 import { TimeWheel } from '../components/TimeRangeWheel';
+import { ALARM_SOUNDS, resolveAlarmSound, type AlarmSoundId } from '../lib/alarmSounds';
+import { playAlarmPreview, stopAlarmPreview } from '../lib/alarmSoundPreview';
 import {
   AlarmItem,
   AVAILABLE_MISSIONS,
@@ -269,7 +271,19 @@ function AlarmEditor({
   const insets = useSafeAreaInsets();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [photoVer, setPhotoVer] = useState(0);
+  const [previewing, setPreviewing] = useState<AlarmSoundId | null>(null);
+  // 편집 창이 닫히면 미리듣기도 멈춘다
+  const open = !!alarm;
+  useEffect(() => {
+    if (!open) setPreviewing(null);
+    return () => stopAlarmPreview();
+  }, [open]);
   if (!alarm) return null;
+  const sound = resolveAlarmSound(alarm.sound);
+  const preview = (id: AlarmSoundId) => {
+    setPreviewing((cur) => (cur === id ? null : id));
+    playAlarmPreview(id);
+  };
   const hasPhoto = alarm.mission === 'photo' && hasReferencePhoto(alarm.id);
   const set = (patch: Partial<AlarmItem>) => onChange({ ...alarm, ...patch });
   const toggleDay = (d: number) =>
@@ -407,6 +421,38 @@ function AlarmEditor({
                 </View>
               </>
             )}
+
+            <Text style={styles.label}>알람음</Text>
+            <View style={styles.soundList}>
+              {ALARM_SOUNDS.map((x, i) => {
+                const on = sound === x.id;
+                const playing = previewing === x.id;
+                return (
+                  <TouchableOpacity
+                    key={x.id}
+                    style={[styles.soundRow, i > 0 && styles.soundRowBorder]}
+                    onPress={() => {
+                      set({ sound: x.id });
+                      if (!playing) preview(x.id);
+                    }}
+                    accessibilityLabel={`알람음 ${x.name}${on ? ', 선택됨' : ''}`}
+                  >
+                    <TouchableOpacity
+                      onPress={() => preview(x.id)}
+                      hitSlop={8}
+                      accessibilityLabel={`${x.name} ${playing ? '미리듣기 멈춤' : '미리듣기'}`}
+                    >
+                      <Ionicons name={playing ? 'stop-circle' : 'play-circle'} size={30} color={colors.primary} />
+                    </TouchableOpacity>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.soundName, on && styles.soundNameOn]}>{x.name}</Text>
+                      <Text style={styles.soundDesc}>{x.desc}</Text>
+                    </View>
+                    {on && <Ionicons name="checkmark" size={22} color={colors.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             <Text style={styles.label}>이름</Text>
             <TextInput
@@ -631,6 +677,12 @@ const styles = StyleSheet.create({
   segBtnOn: { borderColor: colors.primary, backgroundColor: colors.primaryFaint },
   segText: { fontSize: 14, fontWeight: '600', color: colors.inkSub },
   segTextOn: { color: colors.primary },
+  soundList: { borderWidth: 1.5, borderColor: colors.line, borderRadius: 12, overflow: 'hidden' },
+  soundRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  soundRowBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  soundName: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  soundNameOn: { color: colors.primary },
+  soundDesc: { fontSize: 12, color: colors.inkSub, marginTop: 2 },
   input: {
     borderWidth: 1.5,
     borderColor: colors.line,

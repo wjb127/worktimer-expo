@@ -67,7 +67,8 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "./plugins/withAlarmSounds"
     ],
     "splash": {
       "image": "./assets/splash-icon.png",

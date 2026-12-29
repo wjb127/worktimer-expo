@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { resolveAlarmSound } from './alarmSounds';
 import type { FilltimePendingMission } from '../../modules/filltime-activity';
 
 // iOS 26 미만(AlarmKit 없음) 대체 알람 — 로컬 알림으로 울린다.
@@ -28,6 +29,7 @@ export interface FallbackAlarmInput {
   label: string;
   mission: string;
   level: number;
+  sound?: string; // 알람음 id — 번들의 <id>.caf
 }
 
 export interface FallbackSlot {
@@ -116,7 +118,7 @@ function contentFor(a: FallbackAlarmInput) {
   return {
     title: a.label || '필타임 알람',
     body: a.mission !== 'none' ? '눌러서 미션을 끝내야 알람이 멈춰요' : '알람 시간이에요',
-    sound: 'default' as const,
+    sound: `${resolveAlarmSound(a.sound)}.caf`,
     data: { kind: 'filltime-alarm', alarmId: a.id.toUpperCase(), mission: a.mission, level: a.level, label: a.label },
   };
 }

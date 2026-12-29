@@ -39,6 +39,7 @@ struct FTAlarmConfig: Codable {
   var level: Int           // 미션 난이도 1~3
   var snoozeMinutes: Int   // 미션 없는 알람의 다시 알림(0이면 없음)
   var rootId: String       // 재알람이면 처음 울린 알람 id, 아니면 자기 id
+  var sound: String? = nil // 알람음 파일 이름(확장자 빼고, 예: ft_sunny). nil 이면 시스템 기본음
 }
 
 struct FTPending: Codable {
@@ -113,6 +114,12 @@ enum FTAlarmStore {
 enum FTAlarmEngine {
   static let brand = Color(red: 0.231, green: 0.510, blue: 0.965)
 
+  // 번들에 <이름>.caf 가 있으면 그 소리, 아니면 시스템 기본음
+  static func alertSound(_ name: String?) -> AlertConfiguration.AlertSound {
+    guard let name, !name.isEmpty, Bundle.main.url(forResource: name, withExtension: "caf") != nil else { return .default }
+    return .named(name + ".caf")
+  }
+
   static func schedule(id: UUID, cfg: FTAlarmConfig, schedule: Alarm.Schedule) async throws {
     let hasMission = cfg.mission != "none"
     let title = LocalizedStringResource(String.LocalizationValue(cfg.label.isEmpty ? "필타임 알람" : cfg.label))
@@ -146,7 +153,7 @@ enum FTAlarmEngine {
       attributes: attributes,
       stopIntent: FilltimeAlarmStopIntent(alarmId: id.uuidString),
       secondaryIntent: secondaryIntent,
-      sound: .default
+      sound: alertSound(cfg.sound)
     )
     FTAlarmStore.save(cfg)
     _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
@@ -249,6 +256,7 @@ struct FTScheduleOptions: Record {
   @Field var level: Int = 1
   @Field var snoozeMinutes: Int = 5
   @Field var fireInSeconds: Double? = nil // 시험용: 지금부터 N초 뒤 한 번
+  @Field var sound: String? = nil         // 알람음(번들의 <이름>.caf). 없거나 파일이 없으면 기본음
 }
 
 public class FilltimeAlarmModule: Module {
@@ -286,7 +294,7 @@ public class FilltimeAlarmModule: Module {
         try? AlarmManager.shared.cancel(id: id)
         let cfg = FTAlarmConfig(id: opts.id, label: opts.label, mission: opts.mission,
                                 level: max(1, min(3, opts.level)), snoozeMinutes: max(0, opts.snoozeMinutes),
-                                rootId: opts.id)
+                                rootId: opts.id, sound: opts.sound)
         let schedule: Alarm.Schedule
         if let secs = opts.fireInSeconds, secs > 0 {
           schedule = .fixed(Date().addingTimeInterval(secs))

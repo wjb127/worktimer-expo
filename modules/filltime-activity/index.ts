@@ -30,6 +30,7 @@ export interface FilltimeAlarmScheduleOptions {
   level: number; // 1~3
   snoozeMinutes: number;
   fireInSeconds?: number; // 시험용
+  sound?: string; // 알람음 id(ft_sunny 등). 구빌드는 무시하고 기본음
 }
 
 export interface FilltimePendingMission {

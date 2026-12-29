@@ -20,6 +20,7 @@ data class AlarmConfig(
   val kind: String, // main | followup | snooze
   var triggerAt: Long, // 다음에 울릴 시각(ms)
   val fixed: Boolean = false, // 시험 알람처럼 절대 시각 고정(시간대가 바뀌어도 다시 계산하지 않는다)
+  val sound: String = "", // 알람음(res/raw 이름, 예: ft_sunny). 비면 시스템 알람음
 ) {
   val hasMission get() = mission != "none"
 
@@ -27,7 +28,7 @@ data class AlarmConfig(
     put("id", id); put("hour", hour); put("minute", minute)
     put("weekdays", JSONArray(weekdays)); put("label", label); put("mission", mission)
     put("level", level); put("snoozeMinutes", snoozeMinutes); put("rootId", rootId)
-    put("kind", kind); put("triggerAt", triggerAt); put("fixed", fixed)
+    put("kind", kind); put("triggerAt", triggerAt); put("fixed", fixed); put("sound", sound)
   }
 
   companion object {
@@ -46,6 +47,7 @@ data class AlarmConfig(
         kind = o.optString("kind", "main"),
         triggerAt = o.optLong("triggerAt"),
         fixed = o.optBoolean("fixed", false),
+        sound = o.optString("sound", ""),
       )
     }
   }

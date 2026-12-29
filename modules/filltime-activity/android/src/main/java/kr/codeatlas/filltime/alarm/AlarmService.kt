@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -88,7 +89,7 @@ class AlarmService : Service() {
 
     val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
     wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "filltime:alarm").apply { acquire(AUTO_STOP_MS + 10_000) }
-    startSound()
+    startSound(cfg.sound)
     startVibration()
     handler.removeCallbacks(autoStop)
     handler.postDelayed(autoStop, AUTO_STOP_MS)
@@ -101,8 +102,10 @@ class AlarmService : Service() {
     }
   }
 
-  private fun startSound() {
-    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+  private fun startSound(sound: String) {
+    // 고른 알람음(res/raw)이 있으면 그것, 없으면 시스템 알람음
+    val rawId = if (sound.isNotEmpty()) resources.getIdentifier(sound, "raw", packageName) else 0
+    val uri = if (rawId != 0) Uri.parse("android.resource://$packageName/$rawId") else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
       ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
       ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
     try {

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { FilltimeAlarm } from '../../modules/filltime-activity';
 import { deleteReferencePhoto } from './alarmPhotos';
+import { DEFAULT_ALARM_SOUND, resolveAlarmSound } from './alarmSounds';
 import {
   cancelAllFallbackAlarms,
   cancelFallbackAlarm,
@@ -25,6 +26,7 @@ export interface AlarmItem {
   level: 1 | 2 | 3;
   snoozeMinutes: number;
   enabled: boolean;
+  sound?: string; // 알람음 id(src/lib/alarmSounds.ts). 없으면 기본음
 }
 
 export const MISSION_LABEL: Record<MissionType, string> = {
@@ -69,6 +71,7 @@ export function newAlarm(): AlarmItem {
     level: 1,
     snoozeMinutes: 5,
     enabled: true,
+    sound: DEFAULT_ALARM_SOUND,
   };
 }
 
@@ -153,6 +156,7 @@ async function applyToOS(a: AlarmItem): Promise<void> {
     mission: a.mission,
     level: a.level,
     snoozeMinutes: a.snoozeMinutes,
+    sound: resolveAlarmSound(a.sound),
   });
 }
 
@@ -275,7 +279,7 @@ export function openFullScreenSettings(): void {
 export async function scheduleTestAlarm(seconds: number, mission: MissionType): Promise<void> {
   if (alarmSupport() === 'fallback') {
     await scheduleFallbackAlarm(
-      { id: uuid(), hour: 0, minute: 0, weekdays: [], label: '필타임 알람 시험', mission, level: 1 },
+      { id: uuid(), hour: 0, minute: 0, weekdays: [], label: '필타임 알람 시험', mission, level: 1, sound: DEFAULT_ALARM_SOUND },
       seconds,
     );
     return;
@@ -291,5 +295,6 @@ export async function scheduleTestAlarm(seconds: number, mission: MissionType): 
     level: 1,
     snoozeMinutes: 1,
     fireInSeconds: seconds,
+    sound: DEFAULT_ALARM_SOUND,
   });
 }

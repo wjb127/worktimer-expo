@@ -21,6 +21,7 @@ class ScheduleOptions : Record {
   @Field var level: Int = 1
   @Field var snoozeMinutes: Int = 0
   @Field var fireInSeconds: Double? = null
+  @Field var sound: String? = null
 }
 
 // JS 인터페이스는 iOS(FilltimeAlarmModule.swift)와 같다 — modules/filltime-activity/index.ts
@@ -74,6 +75,7 @@ class FilltimeAlarmModule : Module() {
         label = o.label, mission = o.mission, level = o.level.coerceIn(1, 3),
         snoozeMinutes = o.snoozeMinutes, rootId = id, kind = "main", triggerAt = trigger,
         fixed = o.fireInSeconds != null,
+        sound = o.sound ?: "",
       )
       AlarmScheduler.arm(ctx, cfg)
       id
