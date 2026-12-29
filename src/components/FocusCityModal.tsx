@@ -51,8 +51,10 @@ function rampStops(): string[] {
 }
 const SKY_COLORS: [string, string, string] = ['#0A0626', '#140B3C', '#05030F'];
 const GLOW = '#B04FFF';
-const SIDE_ALPHA = 0.72; // 옆면을 살짝 비치게 — 뒤 빌딩 불빛이 겹쳐 보인다
-const TOP_ALPHA = 0.9;
+// 유리 빌딩: 면은 많이 비치고 모서리만 빛난다 — 뒤 빌딩·별빛이 겹쳐 보인다
+const BACK_ALPHA = 0.14;
+const SIDE_ALPHA = 0.3;
+const TOP_ALPHA = 0.42;
 
 function hexRgb(h: string): [number, number, number] {
   const m = h.match(/^#([0-9a-f]{6})$/i);
@@ -286,8 +288,16 @@ function CityCanvas({ city, width, height, onPick }: {
         const c = d[1] < d[3] ? 1 : 3;
         const first = d[a] > d[c] ? a : c;
         const second = first === a ? c : a;
+        // 유리라서 뒷면도 비친다: 먼 두 면을 먼저 옅게 그린다
+        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.6 + 0.25), Math.min(1, g[i] * 1.6 + 0.2), Math.min(1, b[i] * 1.4 + 0.35), 0.22));
+        for (const fi of [(a + 2) % 4, (c + 2) % 4]) {
+          fill(SIDES[fi], SHADE[fi], i, BACK_ALPHA);
+          cv.drawPath(path, edge);
+        }
+        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.8 + 0.25), Math.min(1, g[i] * 1.8 + 0.2), Math.min(1, b[i] * 1.6 + 0.35), 0.5));
         for (const fi of [first, second]) {
           fill(SIDES[fi], SHADE[fi], i, SIDE_ALPHA);
+          cv.drawPath(path, edge);
           // 창문 불빛: 2시간 넘은 빌딩만, 층마다 깜빡이며 켜진다
           if (hours[i] > 2 && local >= 1) {
             const fc = SIDES[fi];
@@ -309,7 +319,7 @@ function CityCanvas({ city, width, height, onPick }: {
       fill([4, 5, 6, 7], kind[i] === 1 ? 1.2 : 1, i, kind[i] === 1 ? TOP_ALPHA : 1);
       if (kind[i] === 1) {
         // 옥상 테두리를 밝게 그어 빛나는 유리 느낌
-        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.8 + 0.2), Math.min(1, g[i] * 1.8 + 0.2), Math.min(1, b[i] * 1.6 + 0.3), 0.55));
+        edge.setColor(Float32Array.of(Math.min(1, r[i] * 1.8 + 0.2), Math.min(1, g[i] * 1.8 + 0.2), Math.min(1, b[i] * 1.6 + 0.3), 0.9));
         cv.drawPath(path, edge);
         // 높은 빌딩 옥상에서 가끔 별빛이 반짝인다
         if (hours[i] > 3 && local >= 1) {
