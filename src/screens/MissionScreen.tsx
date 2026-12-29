@@ -10,6 +10,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +43,7 @@ import {
   notificationMs,
 } from '../lib/alarmFallback';
 import { track } from '../lib/analytics';
+import { SonicNebula, neonFxEnabled } from '../components/NeonFx';
 
 // 알람 미션 — 끝내기 전에는 닫을 수 없다.
 // 보는 동안에는 재알람을 계속 뒤로 밀고(EXTEND_SEC), 앱을 벗어나면 재알람이 울린다.
@@ -173,12 +175,18 @@ function MissionScreen({
     [active],
   );
 
+  const { width: winW, height: winH } = useWindowDimensions();
   return (
     <Modal visible animationType="fade" onRequestClose={() => undefined} presentationStyle="fullScreen">
       <KeyboardAvoidingView
         style={[styles.root, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        {neonFxEnabled() && (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: finished ? 0.5 : 0.85 }]}>
+            <SonicNebula width={winW} height={winH} ringing={!finished} />
+          </View>
+        )}
         {finished ? (
           <View style={styles.doneWrap}>
             <Ionicons name="sunny" size={72} color="#FBBF24" />

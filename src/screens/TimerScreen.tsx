@@ -10,7 +10,7 @@ import {
   Alert,
   AppState,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import Svg, { Circle } from 'react-native-svg';
 import { publishWidgetData } from '../lib/widget';
 import {
@@ -34,6 +34,7 @@ import {
   isLiveActivityRunning,
 } from '../lib/liveActivity';
 import { colors } from '../theme/colors';
+import { AuroraRing, neonFxEnabled } from '../components/NeonFx';
 import SessionEndModal from '../components/SessionEndModal';
 import MilestoneModal from '../components/MilestoneModal';
 import ShareCardModal, { ShareRequest } from '../components/ShareCardModal';
@@ -83,6 +84,7 @@ const formatDate = (): string => {
 
 export default function TimerScreen() {
   const [isRunning, setIsRunning] = useState(false);
+  const timerFocused = useIsFocused();
   const [mode, setMode] = useState<TimerMode>('work');
   // 짧은 화면(SE 등) — 세로 여백을 줄여 모드 선택 아래에 한 화면으로 들어오게
   const compact = useWindowDimensions().height < 760;
@@ -444,6 +446,9 @@ export default function TimerScreen() {
 
       <View style={[styles.buttonContainer, compact && styles.compactGap]}>
         {/* 프로그레스 링 (버튼과 함께 1.3배 확대) */}
+        {neonFxEnabled() ? (
+          <AuroraRing size={234} progress={isRunning ? (elapsedSeconds % 60) / 60 : 0} running={isRunning} active={timerFocused && mode === 'work'} />
+        ) : (
         <Svg width={234} height={234} style={styles.progressRing}>
           {/* 배경 원 */}
           <Circle
@@ -471,6 +476,7 @@ export default function TimerScreen() {
             />
           )}
         </Svg>
+        )}
         <TouchableOpacity
           style={[styles.button, isRunning ? styles.stopButton : styles.startButton]}
           onPress={handleStartStop}

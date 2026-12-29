@@ -12,11 +12,13 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
+import { SonicNebula, neonFxEnabled } from '../components/NeonFx';
 import { track } from '../lib/analytics';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'react-native';
@@ -32,6 +34,7 @@ import {
   WEEKDAY_SHORT,
   alarmSupport,
   needsFullScreenPermission,
+  nextFireDate,
   openFullScreenSettings,
   deleteAlarm,
   describeRepeat,
@@ -163,9 +166,28 @@ export default function AlarmScreen() {
     ]);
   };
 
+  // 네온 테마: 맨 위에 음파 성운과 가장 빠른 다음 알람
+  const { width: winW } = useWindowDimensions();
+  const alarmFocused = useIsFocused();
+  const nextUp = alarms
+    .filter((a) => a.enabled)
+    .map((a) => ({ a, at: nextFireDate(a) }))
+    .filter((x): x is { a: AlarmItem; at: Date } => x.at !== null)
+    .sort((x, y) => x.at.getTime() - y.at.getTime())[0];
+
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
+        {neonFxEnabled() && (
+          <View style={[styles.hero, { marginHorizontal: -16, marginTop: -16 }]}>
+            <SonicNebula width={winW} height={230} active={alarmFocused} />
+            <Text style={styles.heroLabel}>{nextUp ? '다음 알람' : '켜진 알람이 없어요'}</Text>
+            {nextUp && <Text style={styles.heroTime}>{formatTime(nextUp.a)}</Text>}
+            <Text style={styles.heroUntil}>
+              {nextUp ? describeUntil(nextUp.a) : '+ 를 눌러 알람을 추가해 보세요'}
+            </Text>
+          </View>
+        )}
         {support !== 'supported' && (
           <View style={styles.notice}>
             <Ionicons name="information-circle-outline" size={20} color={colors.primaryDark} />
@@ -570,6 +592,13 @@ function ReferenceCamera({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: 16, paddingBottom: 120, gap: 12 },
+  hero: { height: 230, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  heroLabel: { color: 'rgba(230,220,255,0.75)', fontSize: 13, fontWeight: '600', letterSpacing: 1 },
+  heroTime: {
+    color: '#FFFFFF', fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'], marginVertical: 2,
+    textShadowColor: 'rgba(255,79,216,0.8)', textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 },
+  },
+  heroUntil: { color: '#7FE8FF', fontSize: 14, fontWeight: '600' },
   notice: {
     flexDirection: 'row',
     gap: 8,
