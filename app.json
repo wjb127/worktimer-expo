@@ -2,7 +2,7 @@
   "expo": {
     "name": "필타임",
     "slug": "worktimer-expo",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -59,7 +59,8 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "./plugins/withMediaWriteOnly"
+      "./plugins/withMediaWriteOnly",
+      "./plugins/withSceneDelegate"
     ],
     "splash": {
       "image": "./assets/splash-icon.png",
