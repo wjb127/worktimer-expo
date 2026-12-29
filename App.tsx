@@ -32,7 +32,10 @@ import AutoGuestStart from "./src/screens/AutoGuestStart";
 import AnnouncementBell from "./src/components/AnnouncementBell";
 import WebShell from "./src/components/WebShell";
 import { MissionHost } from "./src/screens/MissionScreen";
-import { colors } from "./src/theme/colors";
+import { colors, glassGradients, themeName } from "./src/theme/colors";
+import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
+import { DefaultTheme } from "@react-navigation/native";
 import { initAnalytics, track } from "./src/lib/analytics";
 import { initPurchases } from "./src/lib/purchases";
 import { installWebAlert } from "./src/lib/webAlert";
@@ -53,10 +56,56 @@ const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
+// 리퀴드 글라스 테마 여부 (앱 시작 때 정해짐)
+const GLASS = themeName === "glass";
+
+// 글라스 테마의 영역별 바탕 그라데이션
+function GlassBackdrop({ area }: { area: string }) {
+  if (!GLASS) return null;
+  return (
+    <LinearGradient
+      colors={glassGradients[area] ?? glassGradients["타이머"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+    />
+  );
+}
+
+// 내비게이션 바탕: 글라스면 투명(뒤의 그라데이션이 보이게)
+const NAV_THEME = GLASS
+  ? {
+      ...DefaultTheme,
+      dark: true,
+      colors: {
+        ...DefaultTheme.colors,
+        background: "transparent",
+        card: colors.surface,
+        text: colors.ink,
+        border: colors.line,
+        primary: colors.primary,
+      },
+    }
+  : undefined;
+
+// 스택으로 올라오는 화면(알림·상세 분석·리캡)은 뒤 화면이 비치지 않게 단색 바탕
+const STACK_CONTENT = GLASS ? { backgroundColor: "#1A1033" } : undefined;
+
 function MainTabs() {
   const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
+      // 글라스: 탭 화면마다 자기 그라데이션을 깐다(안 보이는 탭이 비쳐 겹치지 않게 각자 불투명 바탕)
+      screenLayout={
+        GLASS
+          ? ({ children, route }) => (
+              <View style={{ flex: 1 }}>
+                <GlassBackdrop area={route.name} />
+                {children}
+              </View>
+            )
+          : undefined
+      }
       // 탭 순서는 알람이 먼저지만, 기존 사용자 습관대로 타이머로 시작한다
       initialRouteName="타이머"
       screenOptions={({ route }) => ({
@@ -96,7 +145,13 @@ function MainTabs() {
           paddingBottom: insets.bottom + 8,
           borderTopWidth: 1,
           borderTopColor: colors.line,
+          ...(GLASS ? { backgroundColor: "transparent", position: "absolute" as const } : null),
         },
+        // 글라스: 탭바 뒤를 흐리게
+        tabBarBackground: GLASS
+          ? () => <BlurView tint="dark" intensity={40} style={{ flex: 1, backgroundColor: "rgba(20,12,40,0.35)" }} />
+          : undefined,
+        sceneStyle: GLASS ? { backgroundColor: "transparent", paddingBottom: 64 + insets.bottom } : undefined,
         headerShown: true,
         // 모든 화면 헤더에 브랜드명 "필타임"을 좌측 정렬, 블루/볼드로 표시
         headerTitle: "필타임",
@@ -109,7 +164,7 @@ function MainTabs() {
         // 헤더 우측 공지 종 아이콘
         headerRight: () => <AnnouncementBell />,
         headerStyle: {
-          backgroundColor: colors.white,
+          backgroundColor: colors.surface,
           borderBottomWidth: 1,
           borderBottomColor: colors.line,
         },
@@ -143,12 +198,12 @@ function AppNavigator({
   }, [pendingRecap]);
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={flushRecap}>
+    <NavigationContainer ref={navigationRef} onReady={flushRecap} theme={NAV_THEME}>
       <Stack.Navigator>
         <Stack.Screen
           name="Main"
           component={MainTabs}
-          options={{ headerShown: false }}
+          options={{ headerShown: false, contentStyle: GLASS ? { backgroundColor: "transparent" } : undefined }}
         />
         <Stack.Screen
           name="알림"
@@ -157,9 +212,10 @@ function AppNavigator({
             title: "알림",
             headerTintColor: colors.primary,
             headerTitleStyle: { color: colors.ink, fontWeight: "700" },
-            headerStyle: { backgroundColor: colors.white },
+            headerStyle: { backgroundColor: colors.surface },
             headerShadowVisible: false,
             headerBackButtonDisplayMode: "minimal",
+            contentStyle: STACK_CONTENT,
           }}
         />
         <Stack.Screen
@@ -169,9 +225,10 @@ function AppNavigator({
             title: "상세 분석",
             headerTintColor: colors.primary,
             headerTitleStyle: { color: colors.ink, fontWeight: "700" },
-            headerStyle: { backgroundColor: colors.white },
+            headerStyle: { backgroundColor: colors.surface },
             headerShadowVisible: false,
             headerBackButtonDisplayMode: "minimal",
+            contentStyle: STACK_CONTENT,
           }}
         />
         <Stack.Screen
@@ -181,13 +238,14 @@ function AppNavigator({
             title: "몰입 리캡",
             headerTintColor: colors.primary,
             headerTitleStyle: { color: colors.ink, fontWeight: "700" },
-            headerStyle: { backgroundColor: colors.white },
+            headerStyle: { backgroundColor: colors.surface },
             headerShadowVisible: false,
             headerBackButtonDisplayMode: "minimal",
+            contentStyle: STACK_CONTENT,
           }}
         />
       </Stack.Navigator>
-      <StatusBar style="auto" />
+      <StatusBar style={GLASS ? "light" : "auto"} />
     </NavigationContainer>
   );
 }
@@ -329,6 +387,9 @@ function App() {
       <SafeAreaProvider>
         {/* 웹에서만 폰 폭으로 가운데 고정 — 네이티브는 그대로 통과 */}
         <WebShell>
+          {/* 글라스: 로그인·온보딩처럼 탭 밖 화면의 바탕 */}
+          {GLASS && <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#120C26" }} />}
+          <GlassBackdrop area="타이머" />
           <AuthProvider>
             <Root />
             {/* 알람 미션 — 로그인과 무관하게 맨 위에 뜬다 */}

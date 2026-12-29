@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     maxWidth: MAX_WIDTH,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     // 넓은 화면에서만 경계선이 보인다(폭이 좁으면 화면과 같은 폭이라 무의미).
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderRightWidth: StyleSheet.hairlineWidth,

@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '92%',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 20,
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryFaint,
   },
   photoThumb: { width: 72, height: 72, borderRadius: 12 },
-  photoEmpty: { backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  photoEmpty: { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   photoText: { fontSize: 13, lineHeight: 19, color: colors.ink },
   photoBtn: { alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   photoBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },

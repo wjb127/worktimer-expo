@@ -41,6 +41,6 @@ export default function AutoGuestStart() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.white },
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, backgroundColor: colors.surface },
   text: { fontSize: 15, color: colors.inkSub },
 });

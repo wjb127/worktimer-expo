@@ -34,5 +34,5 @@ export default function AdBanner() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line },
+  wrap: { alignItems: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
 });

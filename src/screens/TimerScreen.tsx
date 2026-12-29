@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   segItem: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 10 },
-  segItemOn: { backgroundColor: colors.white, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  segItemOn: { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   segText: { fontSize: 15, fontWeight: '600', color: colors.inkSub },
   segTextOn: { color: colors.primaryDark },
   hidden: { display: 'none' },

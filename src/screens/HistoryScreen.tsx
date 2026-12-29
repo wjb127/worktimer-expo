@@ -24,7 +24,7 @@ export default function HistoryScreen() {
           fontWeight: '600',
         },
         tabBarStyle: {
-          backgroundColor: colors.white,
+          backgroundColor: colors.surface,
           elevation: 0,
           shadowOpacity: 0,
           borderBottomWidth: 1,

@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     padding: 32,
   },
   emptyTitle: {
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: 'center',
   },
-  list: { backgroundColor: colors.white },
+  list: { backgroundColor: colors.surface },
   listContent: { padding: 16, gap: 12 },
   card: {
     backgroundColor: colors.card,

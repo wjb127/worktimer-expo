@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
   },
   brand: {
     alignItems: 'center',
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
   },
   googleText: { fontSize: 16, fontWeight: '600', color: colors.ink },
   // 게스트 버튼 — 보조 톤(텍스트 버튼)으로 소셜 로그인이 1차 CTA임을 유지

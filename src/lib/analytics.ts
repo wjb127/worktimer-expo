@@ -8,6 +8,7 @@ import { PostHog } from 'posthog-react-native';
 // review_prompt_shown 은 후속 작업(인앱 리뷰)에서 사용.
 export type AnalyticsEvent =
   | 'app_open'
+  | 'theme_change'
   | 'login_success'
   | 'session_start'
   | 'session_end'

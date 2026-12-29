@@ -146,7 +146,7 @@ export default function OnboardingScreen({ onDone }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     paddingHorizontal: 24,
     // 상/하단 여백은 useSafeAreaInsets로 인라인 주입 (시스템바 겹침 방지)
   },

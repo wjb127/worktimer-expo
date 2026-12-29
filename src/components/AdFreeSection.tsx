@@ -89,7 +89,7 @@ export default function AdFreeSection() {
 
 const styles = StyleSheet.create({
   section: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     marginTop: 16,
     paddingHorizontal: 16,
     paddingVertical: 14,

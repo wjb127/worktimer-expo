@@ -52,9 +52,16 @@ import {
 import ShareCardModal, { ShareRequest } from '../components/ShareCardModal';
 import { computeAchievements, CATEGORY_LABEL } from '../lib/achievements';
 import { getOngoingSession } from '../lib/session';
-import { colors } from '../theme/colors';
+import { colors, themeName, ThemeName } from '../theme/colors';
+import { setThemeAndReload } from '../theme/themeStore';
 
 const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+
+// 설정 > 테마 선택지
+const THEME_OPTIONS: { value: ThemeName; label: string; desc: string }[] = [
+  { value: 'basic', label: '기본', desc: '밝은 바탕에 블루' },
+  { value: 'glass', label: '리퀴드 글라스', desc: '어두운 그라데이션 바탕에 반투명 유리 카드' },
+];
 
 // 공개 배지 URL 베이스 (API 도메인 + /badge). 예: https://api.codeatlas.kr/badge/<handle>
 const BADGE_BASE = `${(process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '')}/badge`;
@@ -815,6 +822,44 @@ export default function SettingsScreen() {
         </View>
       </View>
 
+      {/* 테마 섹션 — 고르면 저장 후 앱을 다시 불러와 적용 */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>테마</Text>
+        {THEME_OPTIONS.map((opt) => (
+          <TouchableOpacity
+            key={opt.value}
+            style={styles.settingItem}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: themeName === opt.value }}
+            onPress={() => {
+              if (themeName === opt.value) return;
+              Alert.alert('테마 바꾸기', `${opt.label} 테마로 바꾸려면 앱을 다시 불러와요.`, [
+                { text: '취소', style: 'cancel' },
+                {
+                  text: '적용',
+                  onPress: () => {
+                    track('theme_change', { theme: opt.value });
+                    setThemeAndReload(opt.value).catch(() =>
+                      Alert.alert('오류', '테마를 바꾸지 못했어요. 앱을 껐다 켜 주세요.'),
+                    );
+                  },
+                },
+              ]);
+            }}
+          >
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingLabel}>{opt.label}</Text>
+              <Text style={styles.settingDescription}>{opt.desc}</Text>
+            </View>
+            <Ionicons
+              name={themeName === opt.value ? 'checkmark-circle' : 'ellipse-outline'}
+              size={24}
+              color={themeName === opt.value ? colors.primary : colors.inkSub}
+            />
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {/* 알림 섹션 */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>알림</Text>
@@ -1244,7 +1289,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
   },

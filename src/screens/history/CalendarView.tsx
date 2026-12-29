@@ -717,7 +717,7 @@ const styles = StyleSheet.create({
   timelineSlot: {
     flex: 1,
     height: '100%',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     position: 'relative',
   },
   timelineBlock: {
