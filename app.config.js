@@ -13,6 +13,9 @@ module.exports = ({ config }) => ({
   android: {
     ...config.android,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
+    // expo-sensors 가 걸음 수용으로 넣는 활동 인식 권한 제거. 흔들기 미션은 가속도계만 써서 필요 없고,
+    // 이 권한이 있으면 Play 가 건강 앱으로 보고 업로드를 403("health declaration")으로 막는다(2026-12-30).
+    blockedPermissions: [...(config.android?.blockedPermissions ?? []), "android.permission.ACTIVITY_RECOGNITION"],
   },
   plugins: [
     ...(config.plugins ?? []),
