@@ -25,6 +25,7 @@ import Animated, {
   useFrameCallback,
   useSharedValue,
   withRepeat,
+  cancelAnimation,
   withTiming,
 } from 'react-native-reanimated';
 import { colors, themeName } from '../theme/colors';
@@ -411,7 +412,7 @@ export default function SkiaGlobe({ size, cities, selectedId, focus, subsolar, a
           </Path>
         </Canvas>
         {cities.map((c, i) => (
-          <CityMarker key={c.id} index={i} name={c.name} selected={c.id === selectedId} marks={marks} />
+          <CityMarker key={c.id} index={i} name={c.name} selected={c.id === selectedId} active={active} marks={marks} />
         ))}
       </View>
     </GestureDetector>
@@ -422,20 +423,24 @@ function CityMarker({
   index,
   name,
   selected,
+  active,
   marks,
 }: {
   index: number;
   name: string;
   selected: boolean;
+  active: boolean;
   marks: SharedValue<Mark[]>;
 }) {
   const pulse = useSharedValue(0);
+  // 선택 도시 펄스는 탭이 보일 때만 반복한다(다른 탭이면 멈춤)
   useEffect(() => {
-    if (selected) {
-      pulse.value = 0;
+    cancelAnimation(pulse);
+    pulse.value = 0;
+    if (selected && active) {
       pulse.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1, false);
-    } else pulse.value = 0;
-  }, [selected]);
+    }
+  }, [selected, active]);
 
   const wrap = useAnimatedStyle(() => {
     const m = marks.value[index];

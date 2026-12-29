@@ -75,8 +75,9 @@ const formatTime = (seconds: number): string => {
 
 // 목표 시간 표기: 7시간, 6시간 30분처럼 30분 단위까지 그대로 보여준다
 const formatGoalHours = (seconds: number): string => {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+  const total = Math.round(seconds / 60); // 총 분을 먼저 반올림해야 '0시간 60분'이 안 나온다
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (m === 0) return `${h}시간`;
   return h > 0 ? `${h}시간 ${m}분` : `${m}분`;
 };
