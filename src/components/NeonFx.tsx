@@ -4,7 +4,7 @@
 // 둘 다 프레임마다 UI 스레드에서 Skia Picture 를 녹화한다. 터치는 받지 않는다(pointerEvents none).
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { BlendMode, Canvas, Picture, Skia, TileMode, vec } from '@shopify/react-native-skia';
+import { BlendMode, Canvas, Fill, Picture, Shader, Skia, TileMode, vec } from '@shopify/react-native-skia';
 import {
   Easing,
   useDerivedValue,
@@ -49,10 +49,43 @@ function table(n: number, k: number, seed: number): number[][] {
   return out;
 }
 const MOONS = table(30, 3, 7);
+const INNER = table(45, 3, 5);
 const BLOBS = table(14, 4, 11);
 const PARTS = table(140, 3, 13);
 
-const PAD = 46; // 링 밖으로 오로라가 뻗는 여백
+const PAD = 56; // 링 밖으로 오로라가 뻗는 여백
+
+// 오로라 커튼 셰이더: 링 둘레에서 바깥으로 흔들리며 퍼지는 빛줄기. 지나간 만큼(lv) 밝게 켜진다.
+const AURORA = Skia.RuntimeEffect.Make(`
+uniform float2 c;
+uniform float R;
+uniform float lv;
+uniform float on;
+uniform float t;
+const float TAU = 6.2831853;
+half4 main(float2 p) {
+  float2 d = p - c;
+  float r = length(d);
+  float f = fract(atan(d.x, -d.y) / TAU + 1.0);   // 꼭대기 0, 시계 방향
+  float lit = smoothstep(lv + 0.004, lv - 0.012, f) * step(0.001, lv);
+  float h = 16.0 + 24.0 * lit + 12.0 * sin(f * 31.0 + t * 1.3) * sin(f * 7.0 - t * 0.7) + 7.0 * sin(f * 53.0 + t * 2.1);
+  h = max(h, 5.0);
+  float x = (r - (R - 3.0)) / h;
+  float inten = x < 0.0 ? exp(-x * x * 18.0) : exp(-x * 2.4) * smoothstep(1.6, 0.6, x);
+  // 커튼 결: 가는 빛살이 천천히 흔들린다
+  float rays = 0.55 + 0.45 * sin(f * TAU * 150.0 + sin(f * 40.0 + t * 0.8) * 3.0);
+  float k1 = 0.5 + 0.5 * sin(f * 12.566 + t * 0.6);
+  float k2 = 0.25 + 0.25 * sin(f * 18.85 - t * 0.9);
+  float3 A = float3(1.0, 0.31, 0.85);
+  float3 B = float3(0.13, 0.83, 1.0);
+  float3 C = float3(0.48, 0.36, 1.0);
+  float3 col = mix(mix(C, A, k1), B, k2);
+  float a = inten * mix(0.75, 1.0, rays) * (0.3 + 0.7 * lit * mix(0.6, 1.0, on));
+  // 링 선 자체의 은은한 빛
+  a += exp(-pow((r - (R - 12.0)) / 1.2, 2.0)) * 0.22;
+  a = clamp(a, 0.0, 1.0);
+  return half4(col * a, a);
+}`)!;
 
 /** 타이머 링 위에 겹쳐 그리는 오로라 궤도. 부모 상자(size×size) 안에 절대 위치로 넣는다. */
 export function AuroraRing({ size, progress, running, active = true }: { size: number; progress: number; running: boolean; active?: boolean }) {
@@ -70,6 +103,13 @@ export function AuroraRing({ size, progress, running, active = true }: { size: n
   }, [running, run]);
 
   const W = size + PAD * 2;
+  const uniforms = useDerivedValue(() => ({
+    c: [W / 2, W / 2],
+    R: size / 2 - 4,
+    lv: Math.max(0, Math.min(1, prog.value)),
+    on: run.value,
+    t: clock.value,
+  }));
   const picture = useDerivedValue(() => {
     const rec = Skia.PictureRecorder();
     const cv = rec.beginRecording(Skia.XYWHRect(0, 0, W, W));
@@ -79,43 +119,16 @@ export function AuroraRing({ size, progress, running, active = true }: { size: n
     const cx = W / 2;
     const cy = W / 2;
     const R = size / 2 - 4;
-    const p = Skia.Paint();
-    p.setAntiAlias(true);
-    p.setBlendMode(BlendMode.Plus);
-    p.setStrokeWidth(2.4);
-    p.setStrokeCap(1);
-
-    // 오로라 커튼: 링 둘레를 따라 바깥으로 흔들리는 빛줄기. 지나간 만큼 밝다.
-    const SEG = 180;
-    for (let i = 0; i < SEG; i++) {
-      const f = i / SEG;
-      const a = -Math.PI / 2 + f * Math.PI * 2;
-      const lit = f < lv && on > 0.01;
-      const h = (lit ? 24 : 10) + 12 * Math.sin(f * 31 + t * 1.3) * Math.sin(f * 7 - t * 0.7) + 7 * Math.sin(f * 53 + t * 2.1);
-      const k1 = (Math.sin(f * 12.566 + t * 0.6) + 1) / 2;
-      const k2 = (Math.sin(f * 18.85 - t * 0.9) + 1) / 4;
-      const r = (C[0] + (A[0] - C[0]) * k1) * (1 - k2) + B[0] * k2;
-      const g = (C[1] + (A[1] - C[1]) * k1) * (1 - k2) + B[1] * k2;
-      const b = (C[2] + (A[2] - C[2]) * k1) * (1 - k2) + B[2] * k2;
-      const al = lit ? 0.5 * Math.max(0.35, on) : 0.13;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      const r0 = R - 4;
-      const r1 = R + Math.max(4, h);
-      const rm = r0 + (r1 - r0) * 0.45;
-      p.setColor(Float32Array.of(r, g, b, al));
-      cv.drawLine(cx + c * r0, cy + s * r0, cx + c * rm, cy + s * rm, p);
-      p.setColor(Float32Array.of(r, g, b, al * 0.35));
-      cv.drawLine(cx + c * rm, cy + s * rm, cx + c * r1, cy + s * r1, p);
+    // 링 안 반짝이는 별
+    const st = Skia.Paint();
+    st.setAntiAlias(true);
+    for (let i = 0; i < INNER.length; i++) {
+      const q = INNER[i];
+      const rr = Math.sqrt(q[0]) * (R - 22);
+      const a = q[1] * 6.283;
+      st.setColor(Float32Array.of(1, 0.95, 1, 0.12 + 0.55 * Math.abs(Math.sin(t * (0.5 + q[2]) + q[1] * 40))));
+      cv.drawCircle(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 0.5 + q[2] * 0.9, st);
     }
-
-    // 안쪽 궤도선
-    const ln = Skia.Paint();
-    ln.setAntiAlias(true);
-    ln.setStyle(1);
-    ln.setStrokeWidth(1);
-    ln.setColor(Float32Array.of(B[0], B[1], B[2], 0.25));
-    cv.drawCircle(cx, cy, R - 12, ln);
 
     // 작은 위성 가루
     const dot = Skia.Paint();
@@ -174,6 +187,9 @@ export function AuroraRing({ size, progress, running, active = true }: { size: n
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: -PAD, top: -PAD, width: W, height: W }}>
       <Canvas style={{ width: W, height: W }}>
+        <Fill>
+          <Shader source={AURORA} uniforms={uniforms} />
+        </Fill>
         <Picture picture={picture} />
       </Canvas>
     </View>

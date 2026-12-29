@@ -35,6 +35,7 @@ import {
 } from '../lib/liveActivity';
 import { colors } from '../theme/colors';
 import { AuroraRing, neonFxEnabled } from '../components/NeonFx';
+import { LinearGradient } from 'expo-linear-gradient';
 import SessionEndModal from '../components/SessionEndModal';
 import MilestoneModal from '../components/MilestoneModal';
 import ShareCardModal, { ShareRequest } from '../components/ShareCardModal';
@@ -85,6 +86,7 @@ const formatDate = (): string => {
 export default function TimerScreen() {
   const [isRunning, setIsRunning] = useState(false);
   const timerFocused = useIsFocused();
+  const { width: winW } = useWindowDimensions();
   const [mode, setMode] = useState<TimerMode>('work');
   // 짧은 화면(SE 등) — 세로 여백을 줄여 모드 선택 아래에 한 화면으로 들어오게
   const compact = useWindowDimensions().height < 760;
@@ -309,6 +311,11 @@ export default function TimerScreen() {
     }
   }, [isRunning, elapsedSeconds, todayTotal, dailyGoalSeconds]);
 
+  // 오늘 총 업무 시간(진행 중 세션 포함)
+  const todayLive =
+    todayTotal + (isRunning && currentSession ? elapsedSecondsToday(currentSession.start_time) : 0);
+  const neonRingSize = Math.min(270, Math.round(winW * 0.66));
+
   const handleStartStop = async () => {
     if (startStopBusy.current) return;
     startStopBusy.current = true;
@@ -427,6 +434,38 @@ export default function TimerScreen() {
         style={[styles.panelScroll, mode !== 'work' && styles.hidden]}
         contentContainerStyle={styles.panelContent}
       >
+      {neonFxEnabled() ? (
+        // 네온: 오로라 궤도 링 안에 오늘 총 시간, 버튼은 링 아래 알약
+        <View style={styles.neonWrap}>
+          <Text style={styles.dateText}>{formatDate()}</Text>
+          <View style={[styles.neonRing, { width: neonRingSize, height: neonRingSize }]}>
+            <AuroraRing
+              size={neonRingSize}
+              progress={Math.min(1, todayLive / (dailyGoalSeconds || 8 * 3600))}
+              running={isRunning}
+              active={timerFocused && mode === 'work'}
+            />
+            <Text style={styles.neonLabel}>오늘 총 업무 시간</Text>
+            <Text style={styles.neonTime}>{formatTime(todayLive)}</Text>
+            <Text style={styles.neonSub}>
+              {isRunning
+                ? `이번 세션 ${formatTime(elapsedSeconds)}`
+                : `목표 ${Math.round((dailyGoalSeconds || 8 * 3600) / 3600)}시간 중 ${Math.min(100, Math.round((todayLive / (dailyGoalSeconds || 8 * 3600)) * 100))}%`}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={handleStartStop} activeOpacity={0.85} style={styles.neonBtnShadow}>
+            <LinearGradient
+              colors={isRunning ? ['#FF4F9A', '#B04FFF'] : ['#FF4FD8', '#22D3FF']}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.neonBtn}
+            >
+              <Text style={styles.neonBtnText}>{isRunning ? '종료' : '시작'}</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      ) : (
+      <>
       <Text style={[styles.dateText, compact && styles.compactGap]}>{formatDate()}</Text>
       <View style={[styles.timerSection, compact && styles.compactGap]}>
         <View
@@ -446,9 +485,6 @@ export default function TimerScreen() {
 
       <View style={[styles.buttonContainer, compact && styles.compactGap]}>
         {/* 프로그레스 링 (버튼과 함께 1.3배 확대) */}
-        {neonFxEnabled() ? (
-          <AuroraRing size={234} progress={isRunning ? (elapsedSeconds % 60) / 60 : 0} running={isRunning} active={timerFocused && mode === 'work'} />
-        ) : (
         <Svg width={234} height={234} style={styles.progressRing}>
           {/* 배경 원 */}
           <Circle
@@ -476,7 +512,6 @@ export default function TimerScreen() {
             />
           )}
         </Svg>
-        )}
         <TouchableOpacity
           style={[styles.button, isRunning ? styles.stopButton : styles.startButton]}
           onPress={handleStartStop}
@@ -497,6 +532,8 @@ export default function TimerScreen() {
           )}
         </Text>
       </View>
+      </>
+      )}
       </ScrollView>
 
       {/* 세션 종료 후 업무 기록 모달 — 닫으면 마일스톤 체크 */}
@@ -567,6 +604,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
+  neonWrap: { alignItems: 'center' },
+  neonRing: { alignItems: 'center', justifyContent: 'center', marginTop: 44, marginBottom: 52 },
+  neonLabel: { color: 'rgba(220,212,255,0.72)', fontSize: 14, fontWeight: '600' },
+  neonTime: {
+    color: '#FFFFFF', fontSize: 50, fontWeight: '300', fontVariant: ['tabular-nums'], marginVertical: 4,
+    textShadowColor: 'rgba(122,92,255,0.9)', textShadowRadius: 16, textShadowOffset: { width: 0, height: 0 },
+  },
+  neonSub: { color: 'rgba(220,212,255,0.72)', fontSize: 13 },
+  neonBtnShadow: {
+    width: '78%', borderRadius: 26,
+    shadowColor: '#FF4FD8', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 6 },
+  },
+  neonBtn: { height: 56, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  neonBtnText: { color: '#0B0726', fontSize: 19, fontWeight: '800' },
   dateText: {
     fontSize: 18,
     color: colors.inkSub,
