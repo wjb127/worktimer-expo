@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiUpdateSessionMeta } from '../lib/api/todos';
+import { apiUpdateSessionMeta } from '../lib/api/sessions';
 import { colors } from '../theme/colors';
 
 // 타이머 종료 직후 "무슨 업무를 했는지" 기록 모달.
@@ -168,36 +168,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  emptyTodo: {
-    fontSize: 14,
-    color: colors.inkSub,
-    paddingVertical: 12,
-  },
-  todoList: { gap: 8 },
-  todoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: colors.bg,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  todoItemOn: {
-    backgroundColor: colors.primaryFaint,
-    borderColor: colors.primary,
-  },
-  todoItemText: { flex: 1, fontSize: 15, color: colors.ink },
-  markDoneRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 14,
-    paddingVertical: 4,
-  },
-  markDoneText: { fontSize: 14, color: colors.ink },
   footer: {
     flexDirection: 'row',
     gap: 12,

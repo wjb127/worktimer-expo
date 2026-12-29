@@ -155,8 +155,8 @@ enum FTAlarmEngine {
       secondaryIntent: secondaryIntent,
       sound: alertSound(cfg.sound)
     )
-    FTAlarmStore.save(cfg)
     _ = try await AlarmManager.shared.schedule(id: id, configuration: config)
+    FTAlarmStore.save(cfg)
   }
 
   // 카운트다운 타이머 — 메타의 mission 을 "timer" 로 둬서 잠금화면 위젯이 타이머 문구를 쓴다.
@@ -314,6 +314,7 @@ public class FilltimeAlarmModule: Module {
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) {
         guard let uuid = UUID(uuidString: id) else { throw Exception(name: "BadId", description: "타이머 id 가 UUID 가 아니에요") }
+        try? AlarmManager.shared.cancel(id: uuid)
         try await FTAlarmEngine.startTimer(id: uuid, seconds: seconds, label: label)
         return id
       }

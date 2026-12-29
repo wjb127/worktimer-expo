@@ -8,7 +8,12 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "plugins": [
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "저장된 로그인 정보를 안전하게 보호하는 데 사용해요."
+        }
+      ],
       "expo-apple-authentication",
       [
         "@react-native-google-signin/google-signin",
@@ -66,6 +71,12 @@
           "cameraPermission": "알람 사진 미션에서 미리 등록한 장소를 찍어 알람을 끌 때 사용해요.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "알람 흔들기 미션에서 기기 움직임을 감지하는 데 사용해요."
         }
       ],
       "./plugins/withAlarmSounds"

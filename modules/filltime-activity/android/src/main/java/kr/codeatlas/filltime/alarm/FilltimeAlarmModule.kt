@@ -84,7 +84,9 @@ class FilltimeAlarmModule : Module() {
     Function("cancel") { id: String -> AlarmScheduler.cancelChain(ctx, id) }
 
     Function("list") {
-      AlarmStore.all(ctx).map { mapOf("id" to it.id, "state" to "scheduled") }
+      AlarmStore.all(ctx)
+        .filter { it.kind == "main" }
+        .map { mapOf("id" to it.id, "state" to "scheduled") }
     }
 
     Function("getPendingMission") { AlarmStore.pending(ctx)?.toMap() }
@@ -109,7 +111,13 @@ class FilltimeAlarmModule : Module() {
       // 이 사슬의 알람이 지금 울리고 있을 때만 멈춘다(다른 알람·타이머는 건드리지 않는다)
       val r = AlarmService.ringing
       if (r != null && (r.rootId.equals(p.rootId, true) || r.id.equals(p.followUpId, true))) {
-        ctx.startService(Intent(ctx, AlarmService::class.java).setAction(AlarmService.ACTION_SNOOZE_NONE))
+        try {
+          ctx.startService(
+            Intent(ctx, AlarmService::class.java)
+              .setAction(AlarmService.ACTION_SNOOZE_NONE)
+              .putExtra(AlarmScheduler.EXTRA_ID, r.id),
+          )
+        } catch (_: Exception) {}
       }
       true
     }

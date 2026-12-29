@@ -141,13 +141,17 @@ function MissionScreen({
   const [finished, setFinished] = useState(false);
   const startedAt = useRef(Date.now());
 
-  // 미션을 보는 동안 재알람을 계속 뒤로 민다
+  // 미션을 보는 동안 재알람을 계속 뒤로 민다 (이미 끝냈으면 중단)
   useEffect(() => {
+    if (finished) return;
     void FilltimeAlarm?.extendFollowUp(EXTEND_SEC, pending.rootId);
     const t = setInterval(() => void FilltimeAlarm?.extendFollowUp(EXTEND_SEC, pending.rootId), 60_000);
-    track('alarm_mission_open', { mission: original, level: pending.level });
     return () => clearInterval(t);
-  }, [original, pending.level, pending.rootId]);
+  }, [finished, pending.rootId]);
+
+  useEffect(() => {
+    track('alarm_mission_open', { mission: original, level: pending.level });
+  }, [original, pending.level]);
 
   const solved = useCallback(() => {
     FilltimeAlarm?.completeMission(pending.rootId);

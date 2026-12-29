@@ -20,7 +20,12 @@ class AlarmReceiver : BroadcastReceiver() {
         ContextCompat.startForegroundService(ctx, s)
       }
       AlarmService.ACTION_STOP, AlarmService.ACTION_SNOOZE -> {
-        ctx.startService(Intent(ctx, AlarmService::class.java).setAction(intent.action).putExtras(intent))
+        // 서비스가 이미 종료된 상태에서 백그라운드 startService() 호출 시 Android 8+ IllegalStateException 방지
+        if (AlarmService.ringing != null) {
+          try {
+            ctx.startService(Intent(ctx, AlarmService::class.java).setAction(intent.action).putExtras(intent))
+          } catch (_: Exception) {}
+        }
       }
     }
   }

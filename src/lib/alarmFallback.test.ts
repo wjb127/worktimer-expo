@@ -130,4 +130,17 @@ describe('알림 시각 단위', () => {
     expect([...scheduled.keys()].filter((id) => id.startsWith('ftalarm:AA:') && id.includes(`b${fired}:`))).toEqual([]);
     jest.useRealTimers();
   });
+
+  it('미션 완료 시 트레이에서 해당 알람의 알림만 치우고 다른 알람 알림은 남긴다', async () => {
+    const N = jest.requireMock('expo-notifications');
+    N.dismissNotificationAsync.mockClear();
+    N.getPresentedNotificationsAsync.mockResolvedValueOnce([
+      { request: { identifier: 'ftalarm:AA:0' } },
+      { request: { identifier: 'ftalarm:BB:0' } },
+    ]);
+    await setFallbackPending({ kind: 'filltime-alarm', alarmId: 'AA', mission: 'math', level: 1 }, Date.now(), 'k-tr');
+    await completeFallbackMission();
+    expect(N.dismissNotificationAsync).toHaveBeenCalledWith('ftalarm:AA:0');
+    expect(N.dismissNotificationAsync).not.toHaveBeenCalledWith('ftalarm:BB:0');
+  });
 });

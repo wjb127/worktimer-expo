@@ -93,3 +93,16 @@ export const apiCleanupOrphaned = (today: string, excludeId?: string) =>
     method: 'POST',
     body: JSON.stringify({ today, excludeId }),
   }).then((r) => r.cleaned);
+
+// 세션 메타(업무 내용/카테고리) upsert
+export const apiUpdateSessionMeta = (
+  sessionId: string,
+  data: { category?: string | null; description?: string | null },
+) =>
+  apiJson<{ sessionId: string; category: string | null; description: string | null }>(
+    `/worktimer/sessions/${sessionId}/meta`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    },
+  );

@@ -13,8 +13,10 @@ const FILES: Record<AlarmSoundId, number> = {
 // 미리듣기 — 한 번에 하나만 재생한다
 let player: AudioPlayer | null = null;
 let playingId: AlarmSoundId | null = null;
+let seq = 0;
 
 export function stopAlarmPreview(): void {
+  seq += 1;
   try {
     player?.remove();
   } catch {}
@@ -28,13 +30,16 @@ export async function playAlarmPreview(id: AlarmSoundId): Promise<void> {
   if (same) return; // 같은 걸 다시 누르면 멈춤
   const file = FILES[id];
   if (!file) return;
+  const mySeq = seq;
   try {
     await setAudioModeAsync({ playsInSilentMode: true });
+    // 오디오 모드 전환 도중 다른 소리를 눌렀거나 편집창이 닫혔으면 재생하지 않는다
+    if (mySeq !== seq) return;
     player = createAudioPlayer(file);
     playingId = id;
     player.play();
   } catch {
-    stopAlarmPreview();
+    if (mySeq === seq) stopAlarmPreview();
   }
 }
 

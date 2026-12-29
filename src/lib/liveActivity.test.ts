@@ -2,6 +2,7 @@
 const mockStart = jest.fn();
 const mockUpdate = jest.fn();
 const mockEnd = jest.fn();
+const mockSetPhase = jest.fn();
 let mockRunning = false;
 let mockNativePresent = true;
 let mockPlatformOS = 'ios';
@@ -15,6 +16,7 @@ jest.mock('../../modules/filltime-activity', () => ({
       start: (...args: unknown[]) => mockStart(...args),
       update: (...args: unknown[]) => mockUpdate(...args),
       end: (...args: unknown[]) => mockEnd(...args),
+      setPhase: (...args: unknown[]) => mockSetPhase(...args),
     };
   },
 }));
@@ -105,6 +107,31 @@ describe('liveActivity (자체 네이티브 모듈)', () => {
     await expect(second.isLiveActivityRunning()).resolves.toBe(true);
     await expect(second.endLiveActivity()).resolves.toBe(true);
     await expect(second.isLiveActivityRunning()).resolves.toBe(false);
+  });
+
+  it('앱 재시작 뒤 startTime 없이 update 하면 기존 OS 값을 덮어쓰지 않고, startTime 이 오면 정확히 복원한다', async () => {
+    const first = load();
+    const start = new Date();
+    start.setMinutes(Math.max(0, start.getMinutes() - 30));
+    await first.startLiveActivity(start, 1800, 8 * 3600);
+
+    jest.resetModules();
+    mockUpdate.mockClear();
+    const second = load();
+    await expect(second.updateLiveActivity(1800, 1800, 8 * 3600)).resolves.toBe(false);
+    expect(mockUpdate).not.toHaveBeenCalled();
+
+    await expect(second.updateLiveActivity(1800, 1800, 8 * 3600, start)).resolves.toBe(true);
+    expect(mockUpdate).toHaveBeenCalledWith(1800, start.getTime(), 8 * 3600);
+  });
+
+  it('endLiveActivity 는 이전 뽀모도로 phase 도 비워 다음 일반 세션에 붙지 않게 한다', async () => {
+    const { startLiveActivity, setLiveActivityPhase, endLiveActivity } = load();
+    await setLiveActivityPhase('집중 2/4', Date.now() + 60_000);
+    await endLiveActivity();
+    mockSetPhase.mockClear();
+    await startLiveActivity(new Date(), 0);
+    expect(mockSetPhase).not.toHaveBeenCalled();
   });
 
   it('네이티브 모듈이 없는 구빌드에서는 조용히 no-op', async () => {

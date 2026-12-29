@@ -30,6 +30,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     // 콜드 스타트로 들어온 URL 은 실행 옵션에 실어 Linking.getInitialURL 이 읽게 한다
     var options = app.sceneLaunchOptions ?? [:]
+    app.sceneLaunchOptions = nil
     if let url = connectionOptions.urlContexts.first?.url {
       options[.url] = url
     }
@@ -42,9 +43,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     app.reactNativeFactory?.startReactNative(withModuleName: "main", in: w, launchOptions: options)
     w.makeKeyAndVisible()
 
-    // 다른 모듈(구글 로그인 등)도 콜드 스타트 URL 을 받게 한 번 넘긴다
+    // 다른 모듈(구글 로그인 등)도 콜드 스타트 URL·유니버설 링크를 받게 한 번 넘긴다
     if let ctx = connectionOptions.urlContexts.first {
       _ = app.application(UIApplication.shared, open: ctx.url, options: Self.openOptions(ctx))
+    }
+    if let activity = connectionOptions.userActivities.first {
+      _ = app.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
     }
   }
 

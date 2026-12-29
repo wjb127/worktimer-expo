@@ -19,8 +19,8 @@ import {
   apiEditTimes,
   apiCreateManual,
   apiDelete,
+  apiUpdateSessionMeta,
 } from '../../lib/api/sessions';
-import { apiUpdateSessionMeta } from '../../lib/api/todos';
 import { WorkSession } from '../../types/session';
 import {
   getLocalToday,

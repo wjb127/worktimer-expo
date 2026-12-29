@@ -180,11 +180,12 @@ export default function TimerScreen() {
       }
       // Live Activity 업데이트
       const todayPart = elapsedSecondsToday(ongoing.start_time);
+      const startAt = new Date(ongoing.start_time);
       isLiveActivityRunning().then((running) => {
         if (!running) {
-          void startLiveActivity(new Date(ongoing.start_time), total, goalSeconds);
+          void startLiveActivity(startAt, total, goalSeconds);
         }
-        void updateLiveActivity(todayPart, total, goalSeconds);
+        void updateLiveActivity(todayPart, total, goalSeconds, startAt);
       });
     } else {
       // 알림 취소 및 Live Activity 종료
@@ -297,7 +298,12 @@ export default function TimerScreen() {
       const todayPart = ongoing
         ? elapsedSecondsToday(ongoing.start_time)
         : elapsedSeconds;
-      void updateLiveActivity(todayPart, todayTotal, dailyGoalSeconds);
+      void updateLiveActivity(
+        todayPart,
+        todayTotal,
+        dailyGoalSeconds,
+        ongoing ? new Date(ongoing.start_time) : undefined,
+      );
     }
   }, [isRunning, elapsedSeconds, todayTotal, dailyGoalSeconds]);
 

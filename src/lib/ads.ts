@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import mobileAds, { AdsConsent, TestIds } from 'react-native-google-mobile-ads';
+import mobileAds, { AdsConsent, AdsConsentPrivacyOptionsRequirementStatus, TestIds } from 'react-native-google-mobile-ads';
 import { requestTrackingPermissionsAsync } from 'expo-tracking-transparency';
 
 // 광고 — 배너만, 기록·설정 탭 하단에만. 광고 제거 구매자에겐 아예 요청하지 않는다(adFree.ts).
@@ -38,6 +38,16 @@ export function initAds(): Promise<boolean> {
     }
   })();
   return started;
+}
+
+// 유럽 등 동의 대상 지역이라 설정에 '광고 개인정보 설정' 메뉴를 띄워야 하는지
+export async function needsPrivacyOptions(): Promise<boolean> {
+  try {
+    const info = await AdsConsent.getConsentInfo();
+    return info.privacyOptionsRequirementStatus === AdsConsentPrivacyOptionsRequirementStatus.REQUIRED;
+  } catch {
+    return false;
+  }
 }
 
 // 설정 > 광고 동의 다시 고르기(유럽 등 동의 대상 지역에서만 폼이 뜬다)

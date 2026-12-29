@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RUBY_PATCH = [
-  '    # [withFmtFix] Xcode 26 fmt consteval 우회',
+  '    # [withFmtFix] Xcode 26 fmt consteval 우회 + Xcode 27 최소 배포타겟(15.0+) 보정',
   "    fmt_base = File.join(__dir__, 'Pods', 'fmt', 'include', 'fmt', 'base.h')",
   '    if File.exist?(fmt_base)',
   '      c = File.read(fmt_base)',
@@ -15,6 +15,12 @@ const RUBY_PATCH = [
   '          "#if FMT_USE_CONSTEVAL\\n#  define FMT_CONSTEVAL consteval",',
   '          "#undef FMT_USE_CONSTEVAL // withFmtFix\\n#define FMT_USE_CONSTEVAL 0\\n#if FMT_USE_CONSTEVAL\\n#  define FMT_CONSTEVAL consteval")',
   '        File.write(fmt_base, c)',
+  '      end',
+  '    end',
+  '    installer.pods_project.targets.each do |t|',
+  '      t.build_configurations.each do |cfg|',
+  "        cur = cfg.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f",
+  "        cfg.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.1' if cur > 0 && cur < 15.1",
   '      end',
   '    end',
 ].join('\n');

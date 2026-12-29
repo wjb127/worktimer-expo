@@ -51,24 +51,45 @@ class AlarmService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val actionId = intent?.getStringExtra(AlarmScheduler.EXTRA_ID)
+    val matchesRinging = {
+      val cur = ringing
+      cur != null && (actionId.isNullOrEmpty() || cur.id.equals(actionId, true) || cur.rootId.equals(actionId, true))
+    }
     when (intent?.action) {
       ACTION_RING -> {
         val raw = intent.getStringExtra(EXTRA_CFG)
-        val cfg = raw?.let { AlarmConfig.fromJson(JSONObject(it)) }
-        if (cfg == null) { stopSelf(); return START_NOT_STICKY }
+        val cfg = raw?.let { try { AlarmConfig.fromJson(JSONObject(it)) } catch (_: Exception) { null } }
+        if (cfg == null) {
+          // startForegroundService로 띄워진 직후 바로 stopSelf하면 FGS 미시작 ANR이 발생할 수 있어 즉시 올렸다 내린다
+          ensureChannel()
+          val stub = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("필타임 알람")
+            .build()
+          val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+          try { ServiceCompat.startForeground(this, NOTIF_ID, stub, type) } catch (_: Exception) {}
+          ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+          stopSelf()
+          return START_NOT_STICKY
+        }
         ring(cfg)
       }
-      ACTION_STOP -> finish(armFollowUp = true)
-      ACTION_SNOOZE_NONE -> finish(armFollowUp = false)
+      ACTION_STOP -> if (matchesRinging()) finish(armFollowUp = true)
+      ACTION_SNOOZE_NONE -> if (matchesRinging()) finish(armFollowUp = false)
       ACTION_SNOOZE -> {
-        ringing?.let { AlarmScheduler.snooze(this, it) }
-        finish(armFollowUp = false)
+        if (matchesRinging()) {
+          ringing?.let { AlarmScheduler.snooze(this, it) }
+          finish(armFollowUp = false)
+        }
       }
       ACTION_MISSION -> {
-        ringing?.let { AlarmScheduler.armFollowUp(this, it, AlarmScheduler.MISSION_FOLLOW_UP_SEC) }
-        finish(armFollowUp = false)
+        if (matchesRinging()) {
+          ringing?.let { AlarmScheduler.armFollowUp(this, it, AlarmScheduler.MISSION_FOLLOW_UP_SEC) }
+          finish(armFollowUp = false)
+        }
       }
-      else -> stopSelf()
+      else -> if (ringing == null) stopSelf()
     }
     return START_NOT_STICKY
   }

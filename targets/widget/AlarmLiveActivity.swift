@@ -24,7 +24,7 @@ private struct AlarmCountdownText: View {
     var body: some View {
         switch state.mode {
         case .countdown(let c):
-            Text(timerInterval: Date.now...c.fireDate, countsDown: true)
+            Text(timerInterval: min(Date.now, c.fireDate)...c.fireDate, countsDown: true)
                 .font(.system(size: size, weight: .bold, design: .rounded))
                 .monospacedDigit()
         case .paused(let p):

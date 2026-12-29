@@ -37,6 +37,7 @@ import {
 import { useAuth } from '../lib/auth/AuthContext';
 import AdBanner from '../components/AdBanner';
 import AdFreeSection from '../components/AdFreeSection';
+import { needsPrivacyOptions, showPrivacyOptions } from '../lib/ads';
 import { track } from '../lib/analytics';
 import { LinkProvider, linkGuest, linkProviders, signInWithCredential } from '../lib/auth/link';
 import { apiFetch } from '../lib/api/client';
@@ -174,6 +175,7 @@ export default function SettingsScreen() {
                   if (!pair) return;
                   await signInWithTokens(pair.accessToken, pair.refreshToken);
                   track('guest_switched_account', { provider });
+                  void loadProfileAndStats(false);
                 } catch (e) {
                   Alert.alert('로그인하지 못했어요', String((e as Error)?.message ?? e));
                 }
@@ -249,6 +251,11 @@ export default function SettingsScreen() {
   // 주간/월간 리캡 푸시 수신 — 서버가 SSOT(기본 true). false가 부활하지 않게 ?? 사용.
   const [recapPushEnabled, setRecapPushEnabled] = useState(true);
   const [recapPushSaving, setRecapPushSaving] = useState(false);
+  const [showAdPrivacy, setShowAdPrivacy] = useState(false);
+
+  useEffect(() => {
+    void needsPrivacyOptions().then(setShowAdPrivacy);
+  }, []);
 
   const handleToggleRecapPush = async (next: boolean) => {
     const prev = recapPushEnabled;
@@ -1058,6 +1065,12 @@ export default function SettingsScreen() {
           <Text style={styles.settingLabel}>최근 업데이트</Text>
           <Text style={styles.versionText}>{versionInfo.updatedLabel}</Text>
         </View>
+        {showAdPrivacy && (
+          <TouchableOpacity style={styles.settingItem} onPress={() => void showPrivacyOptions()}>
+            <Text style={styles.settingLabel}>광고 개인정보 설정</Text>
+            <Ionicons name="chevron-forward" size={20} color={colors.inkSub} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* 시간 선택 모달 */}

@@ -69,15 +69,18 @@ export async function updateLiveActivity(
   _elapsedSeconds: number,
   todayTotal: number,
   dailyGoalSeconds?: number,
+  startTime?: Date,
 ): Promise<boolean> {
   const native = nativeModule();
   if (!native) return false;
   try {
     if (!native.isRunning()) return false;
+    if (startTime) sessionStartMs = startTime.getTime();
+    // 앱 재시작으로 시작 시각을 모르는 상태면 OS 가 들고 있는 기존 todayCountFrom 을 덮어쓰지 않는다
+    if (sessionStartMs == null) return false;
     const goal = resolveGoalSeconds(dailyGoalSeconds);
     const base = Math.max(0, Math.floor(todayTotal));
-    // 앱 재시작으로 시작 시각을 잃었으면 지금 기준 '오늘 0시'로 근사 (다음 start 때 정확해짐)
-    const from = todayCountFromMs(sessionStartMs ?? Date.now());
+    const from = todayCountFromMs(sessionStartMs);
     const key = `${base}|${from}|${goal}`;
     if (key === lastSentKey) return true;
     const ok = await native.update(base, from, goal);
@@ -111,6 +114,7 @@ export async function setLiveActivityPhase(label: string | null, endMs: number |
 export async function endLiveActivity(): Promise<boolean> {
   const native = nativeModule();
   sessionStartMs = null;
+  phase = null;
   lastSentKey = null;
   if (!native) return false;
   try {

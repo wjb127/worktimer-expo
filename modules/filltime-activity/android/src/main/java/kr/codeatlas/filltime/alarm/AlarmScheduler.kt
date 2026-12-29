@@ -54,9 +54,10 @@ object AlarmScheduler {
     val show = launch?.let {
       PendingIntent.getActivity(ctx, requestCode(cfg.id) + 1, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
-    AlarmStore.save(ctx, cfg)
     // setAlarmClock: 도즈 모드에서도 정시에 울리고, 시스템이 '알람'으로 취급한다
+    // OS 예약이 성공한 뒤에만 저장해 권한 거부(SecurityException) 시 유령 설정 잔존을 막는다
     manager(ctx).setAlarmClock(AlarmManager.AlarmClockInfo(cfg.triggerAt, show), pi)
+    AlarmStore.save(ctx, cfg)
   }
 
   fun disarm(ctx: Context, id: String) {
@@ -128,18 +129,25 @@ object AlarmScheduler {
 
   // 재부팅·업데이트·시각 변경 후 — 저장된 예약을 다시 건다
   fun rearmAll(ctx: Context) {
+    if (!canScheduleExact(ctx)) return
     val now = System.currentTimeMillis()
     for (c in AlarmStore.all(ctx)) {
-      when {
-        c.kind == "main" && c.weekdays.isNotEmpty() ->
-          arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, c.weekdays, now)))
-        // 한 번 알람 — 아직 안 울렸으면 현지 시각 기준으로 다시 계산(시간대가 바뀌어도 07:00 은 07:00)
-        c.kind == "main" && !c.fixed && c.triggerAt > now ->
-          arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, emptyList(), now)))
-        c.triggerAt > now -> arm(ctx, c)
-        // 꺼진 동안 지나간 재알람은 곧바로 울린다(미션을 안 끝냈으니까)
-        c.kind == "followup" -> arm(ctx, c.copy(triggerAt = now + 10_000))
-        else -> AlarmStore.remove(ctx, c.id)
+      try {
+        when {
+          c.kind == "main" && c.weekdays.isNotEmpty() ->
+            arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, c.weekdays, now)))
+          // 한 번 알람 — 아직 안 울렸으면 현지 시각 기준으로 다시 계산(시간대가 바뀌어도 07:00 은 07:00)
+          c.kind == "main" && !c.fixed && c.triggerAt > now ->
+            arm(ctx, c.copy(triggerAt = nextTrigger(c.hour, c.minute, emptyList(), now)))
+          c.triggerAt > now -> arm(ctx, c)
+          // 꺼진 동안 지나간 재알람은 곧바로 울린다(미션을 안 끝냈으니까)
+          c.kind == "followup" -> arm(ctx, c.copy(triggerAt = now + 10_000))
+          else -> AlarmStore.remove(ctx, c.id)
+        }
+      } catch (_: SecurityException) {
+        return
+      } catch (_: Exception) {
+        // 개별 알람 복구 실패가 나머지 알람 복구를 막지 않게
       }
     }
   }

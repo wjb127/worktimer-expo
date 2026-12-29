@@ -5,4 +5,7 @@ export function bannerUnitId(): string | null {
 export function initAds(): Promise<boolean> {
   return Promise.resolve(false);
 }
+export function needsPrivacyOptions(): Promise<boolean> {
+  return Promise.resolve(false);
+}
 export async function showPrivacyOptions(): Promise<void> {}

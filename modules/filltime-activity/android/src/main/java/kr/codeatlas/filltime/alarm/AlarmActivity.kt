@@ -138,14 +138,26 @@ class AlarmActivity : Activity() {
   }
 
   private fun send(action: String) {
-    startService(Intent(this, AlarmService::class.java).setAction(action))
+    try {
+      startService(
+        Intent(this, AlarmService::class.java)
+          .setAction(action)
+          .putExtra(AlarmScheduler.EXTRA_ID, cfg.id),
+      )
+    } catch (_: Exception) {}
     finish()
   }
 
   // 미션 시작 — 소리를 멈추고 3분 재알람을 건 뒤, 잠금을 풀고 앱의 미션 화면으로
   private fun startMission() {
     dismissing = true
-    startService(Intent(this, AlarmService::class.java).setAction(AlarmService.ACTION_MISSION))
+    try {
+      startService(
+        Intent(this, AlarmService::class.java)
+          .setAction(AlarmService.ACTION_MISSION)
+          .putExtra(AlarmScheduler.EXTRA_ID, cfg.id),
+      )
+    } catch (_: Exception) {}
     // 서비스가 아직 떠 있지 않으면(알림에서 바로 온 경우 등) 여기서 직접 재알람을 건다
     if (AlarmService.ringing == null) {
       AlarmScheduler.armFollowUp(this, cfg, AlarmScheduler.MISSION_FOLLOW_UP_SEC)

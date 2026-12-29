@@ -57,6 +57,7 @@ const LEVEL_LABEL = ['', '쉬움', '보통', '어려움'];
 export default function AlarmScreen() {
   const [alarms, setAlarms] = useState<AlarmItem[]>([]);
   const [editing, setEditing] = useState<AlarmItem | null>(null);
+  const [pendingPhotoUri, setPendingPhotoUri] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [, setTick] = useState(0);
   const support = alarmSupport();
@@ -114,21 +115,27 @@ export default function AlarmScreen() {
 
   const openNew = () => {
     setIsNew(true);
+    setPendingPhotoUri(null);
     setEditing(newAlarm());
   };
 
   const openEdit = (a: AlarmItem) => {
     setIsNew(false);
+    setPendingPhotoUri(null);
     setEditing({ ...a });
   };
 
   const onSave = async () => {
     if (!editing) return;
-    if (editing.mission === 'photo' && !hasReferencePhoto(editing.id)) {
+    if (editing.mission === 'photo' && !pendingPhotoUri && !hasReferencePhoto(editing.id)) {
       Alert.alert('기준 사진이 필요해요', '알람을 끌 때 찍을 장소(예: 세면대)를 먼저 찍어 주세요.');
       return;
     }
     if (await persist({ ...editing, enabled: true })) {
+      // OS·목록 저장이 성공한 뒤에만 기준 사진을 확정(취소 시 고아 파일·기존 사진 덮어쓰기 방지)
+      if (editing.mission === 'photo' && pendingPhotoUri) {
+        saveReferencePhoto(editing.id, pendingPhotoUri);
+      }
       track('alarm_saved', {
         isNew,
         mission: editing.mission,
@@ -136,6 +143,7 @@ export default function AlarmScreen() {
         repeatDays: editing.weekdays.length,
         hour: editing.hour,
       });
+      setPendingPhotoUri(null);
       setEditing(null);
     }
   };
@@ -244,8 +252,13 @@ export default function AlarmScreen() {
       <AlarmEditor
         alarm={editing}
         isNew={isNew}
+        pendingPhotoUri={pendingPhotoUri}
+        onPendingPhoto={setPendingPhotoUri}
         onChange={setEditing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setPendingPhotoUri(null);
+          setEditing(null);
+        }}
         onSave={onSave}
         onDelete={onDelete}
       />
@@ -256,6 +269,8 @@ export default function AlarmScreen() {
 function AlarmEditor({
   alarm,
   isNew,
+  pendingPhotoUri,
+  onPendingPhoto,
   onChange,
   onClose,
   onSave,
@@ -263,6 +278,8 @@ function AlarmEditor({
 }: {
   alarm: AlarmItem | null;
   isNew: boolean;
+  pendingPhotoUri: string | null;
+  onPendingPhoto: (uri: string | null) => void;
   onChange: (a: AlarmItem) => void;
   onClose: () => void;
   onSave: () => void;
@@ -284,7 +301,9 @@ function AlarmEditor({
     setPreviewing((cur) => (cur === id ? null : id));
     playAlarmPreview(id);
   };
-  const hasPhoto = alarm.mission === 'photo' && hasReferencePhoto(alarm.id);
+  const savedPhoto = alarm.mission === 'photo' && hasReferencePhoto(alarm.id);
+  const photoPreviewUri = pendingPhotoUri ?? (savedPhoto ? `${referencePhoto(alarm.id).uri}?v=${photoVer}` : null);
+  const hasPhoto = Boolean(photoPreviewUri);
   const set = (patch: Partial<AlarmItem>) => onChange({ ...alarm, ...patch });
   const toggleDay = (d: number) =>
     set({
@@ -359,10 +378,10 @@ function AlarmEditor({
 
             {alarm.mission === 'photo' && (
               <View style={styles.photoSetup}>
-                {hasPhoto ? (
+                {photoPreviewUri ? (
                   <Image
-                    key={photoVer}
-                    source={{ uri: `${referencePhoto(alarm.id).uri}?v=${photoVer}` }}
+                    key={`${photoPreviewUri}-${photoVer}`}
+                    source={{ uri: photoPreviewUri }}
                     style={styles.photoThumb}
                   />
                 ) : (
@@ -475,7 +494,7 @@ function AlarmEditor({
         <ReferenceCamera
           onClose={() => setCameraOpen(false)}
           onCaptured={(uri) => {
-            saveReferencePhoto(alarm.id, uri);
+            onPendingPhoto(uri);
             setPhotoVer((v) => v + 1);
             setCameraOpen(false);
           }}

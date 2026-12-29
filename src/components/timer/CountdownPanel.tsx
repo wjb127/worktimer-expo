@@ -77,11 +77,22 @@ export default function CountdownPanel({ onRunningChange }: { onRunningChange: (
 
   const pause = () =>
     run(async () => {
-      if (st) apply(await pauseCountdown(st));
+      if (!st) return;
+      if (countdownRemaining(st, Date.now()) <= 0) {
+        await clearCountdown();
+        apply(null);
+        return;
+      }
+      apply(await pauseCountdown(st));
     });
   const resume = () =>
     run(async () => {
       if (!st) return;
+      if (st.remainingSec <= 0) {
+        await clearCountdown();
+        apply(null);
+        return;
+      }
       apply(await resumeCountdown(st));
       setNow(Date.now());
     });

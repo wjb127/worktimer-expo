@@ -327,10 +327,11 @@ export async function completeFallbackMission(): Promise<void> {
   }
   await AsyncStorage.removeItem(PENDING_KEY);
   try {
+    const targetPrefix = cur ? idPrefix(cur.rootId) : PREFIX;
     const presented = await Notifications.getPresentedNotificationsAsync();
     await Promise.all(
       presented
-        .filter((n) => n.request.identifier.startsWith(PREFIX))
+        .filter((n) => n.request.identifier.startsWith(targetPrefix))
         .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
     );
   } catch {
