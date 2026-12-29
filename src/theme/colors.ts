@@ -96,6 +96,9 @@ export const glassGradients: Record<string, [string, string, string]> = { ...GLA
 // ── 히트맵/달력 색상 (2시간 단위, 0~14h+ 8단계) ──
 // 밝은 블루 → 진한 블루. 14시간 초과는 최대 색상으로 고정.
 export let heatEmpty = '#EBEDF0';
+// 달 구분: 짝수 달(2·4·6…월) 칸에 두르는 옅은 안쪽 테두리와 그 달 빈칸 색
+export let heatBandLine = 'rgba(15,23,42,0.12)';
+export let heatEmptyAlt = '#E1E4E9';
 export const heatScale: string[] = [
   '#DBEAFE', // 0–2h
   '#BFDBFE', // 2–4h
@@ -135,10 +138,14 @@ export function applyTheme(name: ThemeName) {
   Object.assign(colors, name === 'glass' ? GLASS : name === 'neon' ? NEON : BASIC);
   if (name === 'glass') {
     heatEmpty = 'rgba(255,255,255,0.10)';
+    heatBandLine = 'rgba(255,255,255,0.26)';
+    heatEmptyAlt = 'rgba(255,255,255,0.16)';
     heatScale.splice(0, heatScale.length, ...GLASS_HEAT);
   }
   if (name === 'neon') {
     heatEmpty = 'rgba(140,120,255,0.12)';
+    heatBandLine = 'rgba(200,185,255,0.28)';
+    heatEmptyAlt = 'rgba(140,120,255,0.2)';
     heatScale.splice(0, heatScale.length, ...NEON_HEAT);
     Object.assign(glassGradients, NEON_GRADIENTS);
     darkBase = '#0B0726';

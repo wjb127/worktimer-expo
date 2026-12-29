@@ -7,12 +7,13 @@ import {
   ScrollView,
   TouchableOpacity,
   FlatList,
+  useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiListSessions } from '../../lib/api/sessions';
 import { formatDateString, parseLocalDate } from '../../lib/dateUtils';
-import { colors, getHeatColor } from '../../theme/colors';
+import { colors, getHeatColor, heatBandLine, heatEmptyAlt } from '../../theme/colors';
 import LoadErrorView from '../../components/LoadErrorView';
 import FocusCityModal from '../../components/FocusCityModal';
 import { skiaAvailable } from '../../lib/skiaReady';
@@ -170,6 +171,27 @@ export default function HeatmapView() {
 
   const getColor = (duration: number): string => getHeatColor(duration);
 
+  // 세로 모드 칸 크기: 화면 폭에 꽉 차게(좌우 여백 16×2, 월 라벨 32, 주 사이 12, 14칸).
+  // 칸 16 고정이면 큰 화면에서 오른쪽이 크게 비었다. 태블릿은 28로 상한.
+  const { width: winW } = useWindowDimensions();
+  const pitch = Math.max(18, Math.min(28, (winW - 32 - 32 - 12) / 14));
+  const fitCell = useMemo(() => ({ width: pitch - 2, height: pitch - 2 }), [pitch]);
+  const fitLabel = useMemo(() => ({ width: pitch }), [pitch]);
+  const fitPlaceholder = useMemo(() => ({ width: pitch * 7 }), [pitch]);
+
+  // 달 구분: 짝수 달(2·4·6…월) 칸만 옅은 안쪽 테두리 + 빈칸 한 톤 밝게
+  const bandStyle = (date: string, duration: number) => {
+    const d = parseLocalDate(date);
+    if (d.getFullYear() !== selectedYear || d.getMonth() % 2 !== 1) return null;
+    return {
+      borderWidth: 1,
+      borderTopWidth: 1,
+      borderColor: heatBandLine,
+      borderTopColor: heatBandLine,
+      ...(duration > 0 ? null : { backgroundColor: heatEmptyAlt }),
+    };
+  };
+
   const handleYearSelect = (year: number) => {
     setSelectedYear(year);
     setShowYearPicker(false);
@@ -177,7 +199,7 @@ export default function HeatmapView() {
 
   const renderWeek = (week: typeof weeks[0] | null, weekIndex: number) => {
     if (!week) {
-      return <View style={styles.weekPlaceholder} />;
+      return <View style={fitPlaceholder} />;
     }
 
     return (
@@ -187,9 +209,11 @@ export default function HeatmapView() {
             key={day.date}
             style={[
               styles.dayCell,
+              fitCell,
               { backgroundColor: getColor(day.duration) },
               // 입체감: 채워진 날만 살짝 떠오르게(그림자+상단 하이라이트), 빈칸은 평면
               day.duration > 0 && styles.dayCellRaised,
+              bandStyle(day.date, day.duration),
             ]}
           />
         ))}
@@ -197,7 +221,7 @@ export default function HeatmapView() {
           Array(7 - week.length)
             .fill(null)
             .map((_, i) => (
-              <View key={`empty-${i}`} style={styles.emptyCell} />
+              <View key={`empty-${i}`} style={[styles.emptyCell, fitCell]} />
             ))}
       </View>
     );
@@ -275,13 +299,13 @@ export default function HeatmapView() {
               <View style={styles.weekdayHeader}>
                 <View style={styles.monthLabelSpace} />
                 {WEEKDAYS.map((day) => (
-                  <Text key={`w1-${day}`} style={styles.weekdayLabel}>
+                  <Text key={`w1-${day}`} style={[styles.weekdayLabel, fitLabel]}>
                     {day}
                   </Text>
                 ))}
                 <View style={styles.weekGap} />
                 {WEEKDAYS.map((day) => (
-                  <Text key={`w2-${day}`} style={styles.weekdayLabel}>
+                  <Text key={`w2-${day}`} style={[styles.weekdayLabel, fitLabel]}>
                     {day}
                   </Text>
                 ))}
@@ -337,6 +361,7 @@ export default function HeatmapView() {
                             styles.dayCell,
                             { backgroundColor: getColor(day.duration) },
                             day.duration > 0 && styles.dayCellRaised,
+                            bandStyle(day.date, day.duration),
                           ]}
                         />
                       ))}
@@ -502,7 +527,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   monthLabelSpace: {
-    width: 36,
+    width: 32,
   },
   weekdayLabel: {
     width: 18,
@@ -522,7 +547,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   monthLabelContainer: {
-    width: 36,
+    width: 32,
   },
   monthLabel: {
     fontSize: 11,
