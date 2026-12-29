@@ -461,7 +461,7 @@ export default function TimerScreen() {
                 : `목표 ${formatGoalHours(dailyGoalSeconds || 8 * 3600)} 중 ${Math.min(100, Math.round((todayLive / (dailyGoalSeconds || 8 * 3600)) * 100))}%`}
             </Text>
           </View>
-          <TouchableOpacity onPress={handleStartStop} activeOpacity={0.85} style={styles.neonBtnShadow}>
+          <TouchableOpacity onPress={handleStartStop} activeOpacity={0.85} style={[styles.neonBtnShadow, { width: Math.min(winW - 56, 360) }]}>
             <LinearGradient
               colors={isRunning ? ['#FF4F9A', '#B04FFF'] : ['#FF4FD8', '#22D3FF']}
               start={{ x: 0, y: 0.5 }}
@@ -621,11 +621,11 @@ const styles = StyleSheet.create({
   },
   neonSub: { color: 'rgba(220,212,255,0.72)', fontSize: 13 },
   neonBtnShadow: {
-    width: '78%', borderRadius: 26,
+    borderRadius: 30, // 폭은 화면 폭에 맞춰 인라인으로(링 폭에 묶이지 않게)
     shadowColor: '#FF4FD8', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 6 },
   },
-  neonBtn: { height: 56, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  neonBtnText: { color: '#0B0726', fontSize: 19, fontWeight: '800' },
+  neonBtn: { height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  neonBtnText: { color: '#0B0726', fontSize: 20, fontWeight: '800', letterSpacing: 1 },
   dateText: {
     fontSize: 18,
     color: colors.inkSub,
