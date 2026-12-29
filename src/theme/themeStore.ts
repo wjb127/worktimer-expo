@@ -10,7 +10,7 @@ export async function bootTheme(): Promise<ThemeName> {
   let name: ThemeName = 'basic';
   try {
     const v = await AsyncStorage.getItem(KEY);
-    if (v === 'glass' || v === 'basic') name = v;
+    if (v === 'glass' || v === 'basic' || v === 'neon') name = v;
   } catch {
     // 저장소를 못 읽어도 기본 테마로 계속
   }

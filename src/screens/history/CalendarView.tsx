@@ -751,7 +751,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   editModal: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.sheet,
     borderRadius: 12,
     padding: 20,
     width: '80%',

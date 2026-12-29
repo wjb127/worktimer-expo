@@ -62,6 +62,7 @@ const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
 const THEME_OPTIONS: { value: ThemeName; label: string; desc: string }[] = [
   { value: 'basic', label: '기본', desc: '밝은 바탕에 블루' },
   { value: 'glass', label: '리퀴드 글라스', desc: '어두운 그라데이션 바탕에 반투명 유리 카드' },
+  { value: 'neon', label: '네온', desc: '남보라 우주 바탕에 마젠타·시안 빛' },
 ];
 
 // 공개 배지 URL 베이스 (API 도메인 + /badge). 예: https://api.codeatlas.kr/badge/<handle>
@@ -1639,7 +1640,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.sheet,
     borderRadius: 12,
     padding: 20,
     width: '80%',

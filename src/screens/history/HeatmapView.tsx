@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.sheet,
     borderRadius: 12,
     padding: 20,
     width: '70%',

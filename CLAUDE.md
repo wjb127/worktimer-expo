@@ -77,3 +77,4 @@ Related: `todos`, `session_todos` (M:N link), `session_meta` (category/descripti
   - ⚠️ Title is "CF API 토큰 codeatlas-tunnel-dns (qhv147 계정, …)" — searching "filltime"/"worktimer" will NOT find it. Use the ID.
   - Use it piped as `Authorization: Bearer` for `accounts/46e9985a2cd78037a239e6a0a1a4067d/cfd_tunnel/...` and `zones/a6b374a69ec4558c86093424711a7a82/dns_records/...`
 - Older CF token `op://Dev-Clients/otdvwuq4kkzw7xakwqwrcamshi/password` (title "개발자 CF 계정 토큰(위승빈)") — R2 backup/rclone credential source; it has Tunnel **read only**, no Tunnel edit.
+- Stability AI API key (Stable Audio, alarm sound generation, qhv147 account): `op://AI-Agents/7gd37qysripdegubpk55buz4la/credential` (title "Stability AI API 키 (Stable Audio, qhv147 계정)"). Free tier started with 25 credits; Stable Audio 2.5 = 8 credits per generation.

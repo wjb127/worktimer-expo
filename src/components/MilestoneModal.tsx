@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    backgroundColor: colors.card,
+    backgroundColor: colors.sheet,
     borderRadius: 24,
     paddingVertical: 28,
     paddingHorizontal: 24,

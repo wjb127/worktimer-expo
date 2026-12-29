@@ -28,11 +28,12 @@ import {
 } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./src/lib/auth/AuthContext";
 import LoginScreen from "./src/screens/LoginScreen";
+import WorldClockScreen from "./src/screens/WorldClockScreen";
 import AutoGuestStart from "./src/screens/AutoGuestStart";
 import AnnouncementBell from "./src/components/AnnouncementBell";
 import WebShell from "./src/components/WebShell";
 import { MissionHost } from "./src/screens/MissionScreen";
-import { colors, glassGradients, themeName } from "./src/theme/colors";
+import { colors, darkBase, glassGradients, isDarkTheme } from "./src/theme/colors";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { DefaultTheme } from "@react-navigation/native";
@@ -57,7 +58,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 // 리퀴드 글라스 테마 여부 (앱 시작 때 정해짐)
-const GLASS = themeName === "glass";
+// 글라스·네온 공통: 그라데이션 바탕 + 반투명 면 + 흐린 탭바
+const GLASS = isDarkTheme();
 
 // 글라스 테마의 영역별 바탕 그라데이션
 function GlassBackdrop({ area }: { area: string }) {
@@ -89,7 +91,7 @@ const NAV_THEME = GLASS
   : undefined;
 
 // 스택으로 올라오는 화면(알림·상세 분석·리캡)은 뒤 화면이 비치지 않게 단색 바탕
-const STACK_CONTENT = GLASS ? { backgroundColor: "#1A1033" } : undefined;
+const STACK_CONTENT = GLASS ? { backgroundColor: darkBase } : undefined;
 
 function MainTabs() {
   const insets = useSafeAreaInsets();
@@ -119,6 +121,9 @@ function MainTabs() {
               break;
             case "알람":
               iconName = focused ? "alarm" : "alarm-outline";
+              break;
+            case "세계시계":
+              iconName = focused ? "globe" : "globe-outline";
               break;
             case "기록":
               iconName = focused ? "calendar" : "calendar-outline";
@@ -173,6 +178,7 @@ function MainTabs() {
     >
       <Tab.Screen name="알람" component={AlarmScreen} />
       <Tab.Screen name="타이머" component={TimerScreen} />
+      <Tab.Screen name="세계시계" component={WorldClockScreen} />
       <Tab.Screen name="기록" component={HistoryScreen} />
       <Tab.Screen name="설정" component={SettingsScreen} />
     </Tab.Navigator>
@@ -388,7 +394,7 @@ function App() {
         {/* 웹에서만 폰 폭으로 가운데 고정 — 네이티브는 그대로 통과 */}
         <WebShell>
           {/* 글라스: 로그인·온보딩처럼 탭 밖 화면의 바탕 */}
-          {GLASS && <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#120C26" }} />}
+          {GLASS && <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: darkBase }} />}
           <GlassBackdrop area="타이머" />
           <AuthProvider>
             <Root />
